@@ -21,9 +21,9 @@ STATE = ROOT / '.sdd'
 AUTO_LOG = STATE / 'auto-aprovado.log'
 # Each end-of-turn check and the task check of the push either blocks or warns. Only the drift blocks by default: the
 # commit and the push refuse it anyway. The others cost a turn each time and are shown to the human instead.
-MODES = dict(drift='bloqueia', reconciliacao='avisa', governanca='avisa', papeis='avisa', infra='avisa', tasks='avisa')
+MODES = dict(drift='bloqueia', reconciliacao='avisa', governanca='avisa', papeis='avisa', infra='avisa', tasks='avisa', testes='avisa')
 DEFAULTS = dict(roles={}, infra_roots=[], fences=[], long_runs=['check', 'test', 'test-integration', 'test-mutations'],
-                modes=MODES, writers=[], post_edit=[])
+                modes=MODES, writers=[], post_edit=[], assertions=[])
 INTERVENTIONS = ('deny', 'ask', 'block', 'rc2', 'recusa', 'falha', 'aponta')
 
 
@@ -61,6 +61,13 @@ def config():
         raise ValueError(f"harness.json: modes aceita {', '.join(MODES)} com o valor bloqueia ou avisa")
     merged['modes'] = dict(MODES, **modes)
     texts = lambda value: isinstance(value, list) and bool(value) and all(isinstance(item, str) and item for item in value)
+    if merged['assertions'] != [] and not texts(merged['assertions']):
+        raise ValueError('harness.json: assertions deve ser lista de expressões regulares (o que conta como asserção nos testes do projeto)')
+    for pattern in merged['assertions']:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise ValueError(f'harness.json: assertions tem expressão inválida ({pattern}): {exc}')
     if not isinstance(merged['writers'], list) or not all(texts(item) for item in merged['writers']):
         raise ValueError('harness.json: writers deve ser lista de comandos, cada um uma lista de textos (programa e subcomando)')
     if not isinstance(merged['post_edit'], list) or not all(isinstance(item, dict) for item in merged['post_edit']):

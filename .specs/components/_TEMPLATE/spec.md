@@ -28,6 +28,8 @@ status_history:
 ## Acceptance Criteria
 - **AC-1.** <…> @test:<path>
 
+> O teste de cada AC cita o identificador dela (`AC-1` num comentário, docstring ou título do caso; `AC_1` num nome de função também conta) e tem asserção: o lint confere.
+
 ## NFRs
 Herdados da Constitution §3.
 

@@ -13,7 +13,7 @@ Configuração do Claude Code: .claude/settings.json. Dependências: Bash e Pyth
 | PreToolUse Edit/Write (revisor) | Caminho real da escrita do spec-reviewer | deny fora da memória dele e da cópia de mutação |
 | PreToolUse SendMessage | Destino da mensagem de um subagente | deny se não for "main" |
 | Pre/PostToolUse Agent, Task, SendMessage | Pedido a um subagente de papel | Sem decisão; grava a marca quando o pedido rodou |
-| Stop | Drift e sequência de commits sem specs | Drift: block uma vez. Sequência sem specs: aviso (modes.reconciliacao) |
+| Stop | Drift, sequência de commits sem specs e evidência de teste da spec ativa | Drift: block uma vez. Sequência sem specs: aviso (modes.reconciliacao). AC da spec ativa em in_review sem teste como evidência: aviso (modes.testes) |
 | Stop (governança) | Product-spec, Constitution e clarificações desde a marca | Aviso ao humano por padrão (modes.governanca); sem achado, a marca avança |
 | Stop (papéis) | Caminhos de cada papel desde o último pedido ao subagente | Aviso por padrão (modes.papeis); inerte sem caminhos em harness.json |
 | Stop (infra) | IaC commitada depois do último apply registrado | Aviso por padrão (modes.infra); inerte sem raízes |
@@ -34,7 +34,7 @@ Todos passam por .claude/hooks/_run.sh, que grava uma linha por rodada em .sdd/h
 | infra_roots | `{name, dir, exclude?, suffixes?}` por raiz de IaC | A trava de infra fica inerte |
 | fences | `{name, run (argv), paths}`: as travas que `make junction-check` roda quando um arquivo dos caminhos muda | Nada roda na junção |
 | long_runs | Alvos do make que não podem ir num pipe sem tee | Usa o padrão |
-| modes | `bloqueia` ou `avisa` para drift, reconciliacao, governanca, papeis, infra (fim do turno) e tasks (push) | Só o drift bloqueia; o resto avisa |
+| modes | `bloqueia` ou `avisa` para drift, reconciliacao, governanca, papeis, infra, testes (fim do turno) e tasks (push) | Só o drift bloqueia; o resto avisa |
 | writers | Comandos do projeto que escrevem código, cada um uma lista (programa e subcomando), além dos que o guard já conhece | Só a lista embutida |
 | post_edit | `{name, match (padrões), run (argv, com {file}), timeout?}`: comandos que rodam no arquivo de código editado | Nada roda depois da edição |
 
@@ -47,6 +47,26 @@ Uma cobrança do fim do turno custa um turno inteiro cada vez que bloqueia. O pr
 ```
 
 No modo que bloqueia, o mesmo achado bloqueia uma vez e depois só informa, também em turnos seguintes; achado novo bloqueia de novo (registro em .sdd/stop-seen/, escrito só pelo harness). O que a trava não conseguiu ler (Git ilegível, configuração inválida, marca fora do histórico) bloqueia em qualquer modo, uma vez.
+
+### O teste de cada AC como evidência
+
+O `@test:` de uma AC não é só um caminho. O lint lê o arquivo apontado e confere três coisas: ele existe (R5), cita o identificador da AC (R6) e tem ao menos uma asserção (R7).
+
+- **Citar a AC:** `AC-2` num comentário, docstring ou título do caso (`it('AC-2 recusa valor negativo', …)`); num nome de função, que não aceita hífen, `test_AC_2_…` ou `test_ac_2` também contam. `AC-2` não é `AC-20`, `AC-2b` nem `TAC-2`.
+- **Asserção:** as formas das bibliotecas comuns (`assert…`, `expect(…)`, `.should`, `shouldBe`, `XCTAssert…(`, `#expect`, `t.Fatal(`, `pytest.raises`, `self.fail(`, `require.NoError(`, `refute`, `[ … ]` de shell e bats, doctest), fora de linha de comentário. Se a biblioteca do projeto usa outra forma, declare em `.claude/harness.json`: `{"assertions": ["\\bcheck_that\\("]}` (expressões regulares).
+- **O caminho:** `@test:` é o arquivo; um sufixo de caso (`arquivo::caso`, `arquivo#L10`, `arquivo:12`) é ignorado. São lidos no máximo 2 MB do arquivo.
+
+| Estado da spec | Falta de evidência |
+|---|---|
+| draft | nada: código está negado de qualquer jeito |
+| in_review | aviso a cada edição da spec; pendência da spec ativa a cada pedido, a cada sessão e no fim do turno (`modes.testes`, avisa por padrão) |
+| approved | recusa no lint, no commit e no push |
+
+Em `in_review` não é recusa porque o teste também é código: só pode ser escrito depois do G1. A conferência é de forma. Ela fecha os atalhos mais óbvios (teste que não existe, arquivo vazio, lembrete em comentário, arquivo que não cita a AC) e para aí. Não diz se o teste prova o comportamento, não distingue a `AC-2` desta feature da `AC-2` de outra citada no mesmo arquivo, e aceita uma asserção escrita dentro de uma string: isso continua com a revisão e com a contraprova (AGENTS.md, Regra 2).
+
+No modo `testes: bloqueia`, o texto da pendência lista as lacunas; cada AC resolvida muda o texto e o fim do turno bloqueia de novo, uma vez, até não sobrar lacuna.
+
+**Ao atualizar um projeto que já tem specs approved:** a partir desta versão o commit e o push recusam a spec approved cujo teste não cita a AC ou não tem asserção reconhecida, e uma só delas recusa todo commit. Antes de atualizar, rode `bash scripts/sdd/spec-lint-all.sh` com os scripts novos e acrescente a citação da AC nos testes apontados (um comentário basta); se a biblioteca de testes não for reconhecida, declare `assertions`.
 
 ### Aviso de desenho defasado (tela e arquitetura)
 

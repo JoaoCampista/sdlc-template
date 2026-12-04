@@ -7,7 +7,9 @@ import tempfile
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[2]
-BLOCKING = {key: 'bloqueia' for key in ('drift', 'reconciliacao', 'governanca', 'papeis', 'infra', 'tasks')}
+# The fixture test is evidence of AC-1 in the form the lint checks: it names the AC and asserts.
+EVIDENCE = 'def test_works():  # AC-1\n    assert 1 + 1 == 2\n'
+BLOCKING = {key: 'bloqueia' for key in ('drift', 'reconciliacao', 'governanca', 'papeis', 'infra', 'tasks', 'testes')}
 
 
 def feature(identifier='F-EXAMPLE-V1', status='in_review'):
@@ -52,7 +54,7 @@ class RepoCase(unittest.TestCase):
         (self.root / '.specs/product').mkdir()
         (self.root / '.specs/product/product-spec.md').write_text('---\nid: PROD-001\nkind: product_spec\ntitle: Product\nparent: CONST-001\nversion: 0.1.0\nstatus: draft\nbootstrap: pending\nlast_updated: 2026-10-26\n---\n')
         (self.root / 'tests').mkdir()
-        (self.root / 'tests/example.py').write_text('pass\n')
+        (self.root / 'tests/example.py').write_text(EVIDENCE)
         (self.root / '.sdd').mkdir()
         (self.root / '.sdd/active-spec').write_text('')
         self.env = {k:v for k,v in os.environ.items() if not k.startswith(('GIT_', 'SDD_', 'CLAUDE_'))}

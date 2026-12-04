@@ -35,6 +35,8 @@ status_history:
 - **AC-1.** <comportamento observável, verificável> @test:<path do teste na convenção da stack>
 - **AC-2.** <erro/limite> @test:<path do teste na convenção da stack>
 
+> O teste de cada AC cita o identificador dela (`AC-1` num comentário, docstring ou título do caso; `AC_1` num nome de função também conta) e tem asserção: o lint confere. O `@test:` é o caminho do arquivo.
+
 ## Risks
 Resumo; detalhes em `risks.md`.
 

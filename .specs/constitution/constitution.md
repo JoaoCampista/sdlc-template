@@ -3,11 +3,12 @@ id: CONST-001
 kind: constitution
 title: Constitution — camada de governança computável
 parent: none
-version: 1.1.0
+version: 1.2.0
 status: in_review
 owners: [maintainers]
-last_updated: 2026-10-26
+last_updated: 2026-12-04
 status_history:
+  - { version: 1.2.0, status: in_review, date: 2026-12-04, note: "regra computável nova na §7 (o teste de cada AC é evidência conferida), pedida pelo mantenedor em 2026-12-04: \"ele ta validando corretamente criterios de aceite, testes, ?\" e, diante das lacunas mostradas, \"faz esses ajustes\"; bump minor; aguarda a aprovação humana explícita da §9 na revisão do PR; stack segue pendente" }
   - { version: 1.1.0, status: in_review, date: 2026-10-26, note: "evolução do template solicitada pelo mantenedor; contratos de tooling, design e evidência; stack segue pendente" }
   - { version: 1.0.0, status: approved, date: 2026-09-05, note: "adoção do método SDD (ADR-001); stack a definir no bootstrap" }
 ---
@@ -46,7 +47,7 @@ Preencher esta tabela pela primeira vez (ADR-002, no bootstrap) é bump `minor` 
 ## §7 Regras de spec (computáveis, sob pena de rejeição pelo lint)
 
 1. Frontmatter válido (R1). 2. Seções literais (R2). 3. ≥1 AC com `@test:` (R3). 4. Sem `NEEDS_CLARIFICATION` aberto em `approved` (R4).
-5. `@test:` existe (R5). 6. ID hifenado `F-{DOMINIO}-V{N}` / `C-{NOME}`; `parent` obrigatório. 7. Hash da spec batido no trailer `Spec-Hash:` do commit que a aprova.
+5. O teste de cada AC é evidência conferida: `@test:` existe (R5), cita a AC (R6) e tem asserção (R7); recusa em `approved`, aviso e pendência da spec ativa em `in_review`. 6. ID hifenado `F-{DOMINIO}-V{N}` / `C-{NOME}`; `parent` obrigatório. 7. Hash da spec batido no trailer `Spec-Hash:` do commit que a aprova.
 
 ## §9 Governança (emendas)
 
@@ -78,6 +79,7 @@ com uma linha por regra apontando lint/fronteira/hook/ratchet — o lint rejeita
 entrega a semente DS-00 (arquitetura/fronteiras), DS-06 (testes) e DS-07 (nomes). Ver Regra 13 em AGENTS.md.
 
 ## Changelog
+- 1.2.0 (2026-12-04): §7, regra 5: o teste de cada AC conferido como evidência (R5, R6, R7).
 - 1.1.0 (2026-10-26): design por estado, escopo do parsing explícito e tooling validado por snapshot; stack permanece em aberto.
 - 1.0.0 (2026-09-05): versão inicial (§1–§13 + §14 Design System).
 

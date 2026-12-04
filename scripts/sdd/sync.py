@@ -261,7 +261,25 @@ def pending():
     collect('Papéis', role_findings)
     collect('Infra', lambda: [item + ' — rode o plano e o apply, ou registre o conferido.' for item in infra_check()])
     collect('Reconciliação', reconciliation)
+    collect('Testes da spec ativa', test_pending)
     return lines
+
+
+def test_pending():
+    """The active spec in review whose ACs still lack a test as evidence (it exists, names the AC, asserts): one line.
+    Approved specs are refused by the lint, so only the work in progress is reminded here."""
+    import sdd
+    identifier = sdd.active()
+    if not identifier:
+        return []
+    spec = sdd.spec_path(identifier)
+    if fm_value(spec, 'status') != 'in_review':
+        return []
+    lacking = sdd.ac_evidence(spec.read_text())
+    if not lacking:
+        return []
+    listed = '; '.join(f'{ac} ({rule} {what}: {test})' for ac, test, rule, what in lacking[:5])
+    return [f'Testes da {identifier}: {len(lacking)} lacuna(s) na evidência das ACs — {listed}. Escreva o teste que cita a AC e falha pelo motivo certo antes do código dela; o approved recusa a spec assim.']
 
 
 def role_report():

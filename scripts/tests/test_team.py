@@ -1,7 +1,7 @@
 import json
 import os
 from pathlib import Path
-from support import RepoCase, feature
+from support import EVIDENCE, RepoCase, feature
 
 ADR = '---\nid: ADR-002\nkind: adr\ntitle: Stack\nparent: PROD-001\nversion: 1.0.0\nstatus: accepted\nlast_updated: 2026-11-01\n---\n## Contexto\nx\n## Decisão\nx\n## Consequências\nx\n## Alternativas consideradas\nx\n## Riscos\nx\n## Fences contra regressão\nx\n## Revisões\n- nenhuma\n'
 CONST = '---\nid: CONST-001\nkind: constitution\ntitle: Constitution\nparent: PROD-001\nversion: 1.0.0\nstatus: in_review\nlast_updated: 2026-10-26\n---\nStack: ADR-002.\n'
@@ -318,7 +318,7 @@ class Team(RepoCase):
         (self.root / '.sdd/governance-head').unlink()
         # The reconciliation trigger warns; the drift still blocks, whatever else is pending.
         for i in range(3):
-            (self.root / 'tests/example.py').write_text(f'# {i}\n')
+            (self.root / 'tests/example.py').write_text(EVIDENCE + f'# {i}\n')  # the approved spec keeps its evidence (AC-22)
             self.commit('test: iteration', 'tests')
         self.assertIn('GATILHO 12.1', json.loads(self.hook('stop-check.sh', {}).stdout)['systemMessage'])
         self.assertIn('commits seguidos sem specs', self.hook('session-start.sh', {}).stdout)
@@ -402,4 +402,36 @@ class Team(RepoCase):
         self.assertIn('make setup inicia a marca', self.stop('governance-check.sh')[0])
         self.product.write_text(self.product.read_text().replace('bootstrap: complete', 'bootstrap: pending'))
         self.assertNotIn('Papéis sem caminhos', self.hook('session-start.sh', {}).stdout)
+
+    def test_active_spec_without_test_evidence_is_reminded(self):
+        """AC-22: the active spec in review whose AC lacks a test is pending at every prompt, session and stop."""
+        self.baseline()
+        (self.root / '.claude/harness.json').write_text('{}')  # the distributed default: it warns
+        example = self.root / 'tests/example.py'
+        prompt = lambda: self.hook('prompt-reminder.sh', dict(hook_event_name='UserPromptSubmit')).stdout
+        self.run_cmd(['python3', 'scripts/sdd/sync.py', 'init-marks'])  # as make setup does: nothing else is pending
+        self.assertEqual(json.loads(prompt()), {})  # no active spec: nothing to remind
+        self.activate()
+        self.assertEqual(json.loads(prompt()), {})  # the evidence is there
+        example.unlink()
+        for output in (prompt(), self.hook('session-start.sh', {}).stdout, json.loads(self.hook('stop-check.sh', {}).stdout).get('systemMessage', '')):
+            self.assertIn('Testes da F-EXAMPLE-V1: 1 lacuna(s)', output)
+            self.assertIn('AC-1 (R5 @test não existe: tests/example.py)', output)
+        example.write_text('pass\n')
+        self.assertIn('2 lacuna(s)', prompt())  # exists, but neither names the AC nor asserts
+        # The project may make it a lock: it blocks once, like the other modes.
+        self.harness_config()
+        self.assertIn('Testes da F-EXAMPLE-V1', self.stop('stop-check.sh')[0])
+        self.assertEqual(self.stop('stop-check.sh')[0], '')
+        # Draft is denied code anyway and approved is refused by the lint: only the work in review is reminded.
+        (self.root / '.claude/harness.json').write_text('{}')
+        for status in ('draft', 'approved'):
+            self.spec.write_text(feature(status=status))
+            self.assertNotIn('Testes da', prompt(), status)
+        (self.root / '.sdd/active-spec').write_text('F-MISSING-V1')
+        self.assertIn('não conferido', prompt())  # an active spec that cannot be read is said, never dropped
+        # At the end of the turn what could not be checked blocks, also in the mode that only warns.
+        self.spec.write_text(feature()); example.write_text(EVIDENCE)
+        self.reindex()  # no drift left: the only thing to say is the spec that could not be read
+        self.assertIn('TESTES DA SPEC ATIVA NÃO CONFERIDOS', self.stop('stop-check.sh')[0])
 

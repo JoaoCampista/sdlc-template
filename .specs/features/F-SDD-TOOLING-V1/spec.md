@@ -3,7 +3,7 @@ id: F-SDD-TOOLING-V1
 kind: feature_spec
 title: Base reutilizável de templates e governança
 parent: PROD-001
-version: 0.3.0
+version: 0.4.0
 status: in_review
 risk_tier: limited
 data_classification: public
@@ -18,6 +18,7 @@ status_history:
   - { version: 0.2.0, status: in_review, date: 2026-10-26, note: "escopo solicitado pelo mantenedor: absorver melhorias do uso real, preservando produto e stack em aberto; não é aprovação final" }
   - { version: 0.2.0, status: in_review, date: 2026-11-12, note: "pedido do mantenedor em 2026-11-12 (absorver todo o conceito do harness do projeto de origem: hooks, agentes, tudo que funciona lá): registro de cada rodada, travas de governança no Stop, papéis, estágio, time e adaptador do Codex (AC-9 a AC-16); não é aprovação final" }
   - { version: 0.3.0, status: in_review, date: 2026-12-04, note: "pedido do mantenedor em 2026-12-04 (\"oq podemos colocar de melhorias no harness do template? faça isso com uma pr nele\"; \"uma coisa que funciona muito la, avisar sobre design q precisa mexer no figma, arquitetura q ficou defasada sabe? isso estamos contemplando?\"; \"nao é so no final que o sistema avisa hoje no spectrolite. [...] ele ta o tempo todo lembrando o sistema de algo defasado\"): modos das cobranças, achado repetido, escritores do ecossistema, adaptador pós-edição e adoção (AC-17 a AC-21); não é aprovação final" }
+  - { version: 0.4.0, status: in_review, date: 2026-12-04, note: "pedido do mantenedor em 2026-12-04 (\"ele ta validando corretamente criterios de aceite, testes, ?\"; diante das três lacunas mostradas, \"faz esses ajustes\"): o teste de cada AC conferido como evidência (AC-22); não é aprovação final" }
 ---
 
 # F-SDD-TOOLING-V1 — Ferramentas do próprio template
@@ -33,6 +34,8 @@ Shell portátil para os comandos; Python 3 (biblioteca padrão) para caminhos, J
 Desde a v0.2.0: scripts/sdd/harness.py (runner, relatório, veredito, estágio, junção), scripts/sdd/sync.py (governança, papéis, infra, tasks, painel), scripts/sdd/codex.py (adaptador) e .claude/hooks/team.py (travas do Stop, marca de papel, mensagens e revisor). O que é do projeto (caminhos de cada papel, raízes de IaC, travas da junção, alvos longos) mora em .claude/harness.json, vazio até o bootstrap; o estágio em .claude/deploy-stage.json, ausente por padrão. Os papéis produto, design, arquiteto e juridico são subagentes sem ferramenta de design, nuvem ou lei fixas.
 
 Desde a v0.3.0: cada cobrança do fim do turno e a das tasks no push tem um modo em .claude/harness.json (modes); só o drift bloqueia por padrão, porque o commit e o push já o recusam, e o resto avisa em toda parada, a cada pedido e a cada sessão, sem prender o turno. O guard Bash conhece os escritores comuns dos ecossistemas (gerador, gerenciador de pacotes, formatador que reescreve) e o projeto amplia a lista (writers). Um lembrete a cada pedido (UserPromptSubmit) leva ao agente o que as cobranças têm em aberto. Um adaptador pós-edição (post_edit) roda o formatador ou o lint do projeto no arquivo editado, só como aviso. Nada disso escolhe a stack: as listas vêm vazias ou genéricas.
+
+Desde a v0.4.0: o @test de cada AC é evidência conferida, não só um caminho. O lint lê o arquivo apontado: existe, cita a AC e tem asserção. Como o teste também é código e só pode ser escrito com a spec em in_review, a falta só é recusa na spec approved; antes disso é aviso e pendência da spec ativa. A conferência é de forma: se o teste prova o comportamento continua sendo da revisão.
 
 ## User Stories
 - **US-1.** Como usuário do template, quero começar com produto e stack indefinidos e saber quais controles estão ativos.
@@ -62,6 +65,7 @@ Desde a v0.3.0: cada cobrança do fim do turno e a das tasks no push tem um modo
 - **AC-19.** O guard Bash trata gerador de projeto, gerenciador de pacotes que muda o manifesto e formatador que reescreve como escrita em código: sem spec ativa nega, com spec passa; o que só lê ou executa (teste, build, instalação pelo lockfile) passa; o projeto amplia a lista em .claude/harness.json. @test:scripts/tests/test_hooks.py
 - **AC-20.** O adaptador pós-edição roda os comandos do projeto no arquivo de código editado que casa com o padrão, nunca bloqueia, devolve a falha ou o estouro do teto como aviso ao agente, não roda em arquivo livre, do enforcement ou de fora do repositório, e fica inerte sem configuração. @test:scripts/tests/test_harness.py
 - **AC-21.** Um projeto configurado continua passando a suíte do tooling (a conferência da distribuição só vale com o bootstrap pendente); a marca ausente diz como iniciá-la; a sessão mostra o que cada papel tem pendente e, depois do bootstrap, o papel sem caminhos; o modelo de spec de uma página passa no lint. @test:scripts/tests/test_tooling.py
+- **AC-22.** O teste apontado por uma AC é conferido como evidência: tem de existir, citar o identificador da AC e conter ao menos uma asserção. Numa spec approved, a falta é recusada pelo lint; numa spec in_review, vira aviso na edição e pendência da spec ativa, lembrada a cada pedido, a cada sessão e no fim do turno (modo testes, avisa por padrão; o que não pôde ser conferido bloqueia uma vez); o projeto declara as asserções da própria biblioteca; nenhuma mensagem alega que o teste prova a AC. @test:scripts/tests/test_tooling.py @test:scripts/tests/test_team.py
 
 ## Risks
 Ver risks.md: heurística de shell, adoção indevida de regras específicas, falsa confiança nos testes, trava que prende o turno, registro com dado sensível, aviso que ninguém lê e comando do projeto rodando a cada edição.

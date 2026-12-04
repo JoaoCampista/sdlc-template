@@ -15,7 +15,7 @@ Não copie `.sdd`, `.env`, settings.local, memória de agentes, worktrees ou cre
 3. Integre scripts/sdd, wrappers, hooks e testes como um conjunto; a nova base usa Python 3.9+. Verifique o README de cada atualização.
 4. Se há hooks de outro sistema ou core.hooksPath, componha explicitamente o pipeline com o mantenedor; o instalador não sobrescreve.
 5. Acrescente design.md às features de UI em andamento; não reescreva silenciosamente histórico concluído.
-6. Rode make sdd, confira diff e index, depois make check. Rode smoke do cliente em clone temporário e verificações do produto.
+6. Rode `bash scripts/sdd/spec-lint-all.sh`: desde a v0.4.0 do tooling, a spec approved cujo teste não cita a AC ou não tem asserção é recusada (docs/hooks.md, "O teste de cada AC como evidência"); anote os testes antes do primeiro commit. Rode make sdd, confira diff e index, depois make check. Rode smoke do cliente em clone temporário e verificações do produto.
 7. Commit por escopo; publique no remoto do produto, não no upstream do template.
 
 ## Trabalho paralelo

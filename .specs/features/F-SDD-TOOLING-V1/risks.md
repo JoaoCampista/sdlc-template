@@ -3,7 +3,7 @@ id: RISK-F-SDD-TOOLING-V1
 kind: risks
 title: Riscos da evolução do template
 parent: F-SDD-TOOLING-V1
-version: 0.3.0
+version: 0.4.0
 status: in_review
 last_updated: 2026-12-04
 ---
@@ -20,3 +20,5 @@ last_updated: 2026-12-04
 | R-8 | MÉDIO | Cobrança rebaixada a aviso deixa de ser lida e o documento de cima ou o desenho atrasam | O aviso não se cala: toda parada (humano), todo pedido e toda sessão (agente); o projeto escolhe bloquear em modes; o drift segue recusado no commit e no push | mitigado; decisão de bloquear é do projeto |
 | R-9 | MÉDIO | Comando do adaptador pós-edição roda a cada edição: custo, travamento ou efeito inesperado | Vazio por padrão; mora no enforcement, que só a sessão principal edita; teto de tempo; nunca bloqueia; só arquivo de código dentro do repositório | mitigado; testes em test_harness.py |
 | R-10 | BAIXO | Lista de escritores do ecossistema incompleta ou larga demais | Heurística declarada, como o resto do guard; ampliável em writers; o que só lê tem caso de contraposição | aberto; cresce com o uso |
+| R-11 | MÉDIO | Conferência de forma tomada por prova: o teste cita a AC e tem asserção, mas não testa o comportamento | A spec e os guias dizem que a conferência é de forma e listam o que ela não vê (asserção numa string, AC de outra feature no mesmo arquivo, biblioteca fora da lista até o projeto declarar assertions); a prova do efeito continua com o spec-reviewer e com a contraprova (AGENTS.md, Regra 2) | aberto; limite declarado |
+| R-12 | MÉDIO | Projeto que atualiza o tooling tem spec approved antiga recusada no commit | Nota de atualização em docs/adoption.md e docs/hooks.md, com o comando que lista o que anotar; um comentário com a AC resolve | mitigado por documento; sem modo de transição |

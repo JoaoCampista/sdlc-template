@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Glob, Grep, Bash(bash scripts/sdd/*), Bash(git
 
 1. Leia produto, Constitution, ADRs e DS aplicáveis. Use contexto existente; pergunte só o que altera o desenho. Registre premissas e não invente aprovação.
 2. Produto → F-DOMINIO-V1, parent PROD-001; componente interno → C-NOME, parent de feature/componente existente. Mudança trivial coberta reutiliza o contrato vigente.
-3. Copie o _TEMPLATE apropriado, preencha frontmatter, WHAT/HOW, stories, ACs com @test:caminho, NFRs e clarificações. Preencha risco/dados/owners conforme contexto, indicando premissas. Template não é documento pronto.
+3. Copie o _TEMPLATE apropriado, preencha frontmatter, WHAT/HOW, stories, ACs com @test:caminho (o teste vai citar a AC, `AC-1` num comentário, docstring ou título do caso; `AC_1` num nome de função também conta: o lint confere), NFRs e clarificações. Preencha risco/dados/owners conforme contexto, indicando premissas. Template não é documento pronto.
 4. Plan descreve arquivos, contratos e ordem; tasks ligam AC, dependência e evidência; risks registra riscos reais com mitigação (não invente três para cumprir contagem).
 5. UI exige design.md com cada estado/variante, referência visual, componentes, texto, foco/acessibilidade e plano de evidências. Sem UI: não aplicabilidade explícita; componente sem UI não precisa desse arquivo.
 6. Decisão transversal nova → /adr-new. Seguir padrão já decidido não exige ADR por endpoint/DTO/tabela.

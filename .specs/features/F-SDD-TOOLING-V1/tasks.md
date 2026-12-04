@@ -3,7 +3,7 @@ id: TASKS-F-SDD-TOOLING-V1
 kind: tasks
 title: Tarefas de evolução do tooling
 parent: F-SDD-TOOLING-V1
-version: 0.3.0
+version: 0.4.0
 status: in_review
 last_updated: 2026-12-04
 ---
@@ -25,6 +25,7 @@ last_updated: 2026-12-04
 | T-013 | Escritores do ecossistema no guard Bash; Monitor no mesmo guard | AC-19 | done | scripts/tests/test_hooks.py (formas de monorepo, pacote com escopo, fora do repositório, Monitor com comando e com socket); contraprovas; o disparo do Monitor no cliente real não foi exercitado |
 | T-014 | Adaptador pós-edição | AC-20 | done | scripts/tests/test_harness.py (fim da saída, segredo, teto com filhos); contraprovas |
 | T-015 | Adoção: suíte de projeto configurado, marcas, papéis na sessão, spec de uma página, guias | AC-21 | done | scripts/tests/test_tooling.py (inclusive os testes de distribuição contra uma cópia configurada), test_team.py; docs/hooks.md |
+| T-016 | O teste de cada AC conferido como evidência: existe, cita a AC, tem asserção | AC-22 | done | scripts/tests/test_tooling.py (lint, edição, commit e push), test_team.py (lembrete a cada pedido, sessão e fim do turno); contraprovas em mutation_checks.py |
 
 Validação do integrador em 2026-10-26: make check (24 testes), make test-mutations (4 contraprovas), make doctor e revisão adversarial independente após correções. Smoke automático do Claude e CI remota são limites registrados no postmortem.
 
@@ -33,3 +34,5 @@ Validação do integrador em 2026-11-12 (v0.2.0): make check e make test-mutatio
 Revisão adversarial de 2026-11-12 sobre c1a9579 (BLOQUEAR: um alto, cinco médios) reabriu T-006, T-007, T-008 e T-009; as correções entraram em 66d4bf1 com teste e contraprova, e as quatro voltaram a done. Detalhe no postmortem.
 
 Validação do integrador em 2026-12-04 (v0.3.0): make check e make test-mutations executados nesta data. Revisão adversarial somente leitura em três lentes sobre 76b7a39 (três altos, oito médios, o resto baixo; todos reproduzidos): o aviso que sumia depois da primeira vez, o adaptador do Codex que recusava o aviso, o gerenciador de pacotes com opção global ou pacote com escopo, o Monitor com socket, a suíte vermelha depois do bootstrap e a saída do lint cortada. As correções entraram no commit seguinte, com teste e contraprova. Limites: o disparo real do UserPromptSubmit, do systemMessage do Stop e do Monitor no cliente não foi exercitado aqui (só os scripts, com a entrada do protocolo); o texto do drift é constante, então um segundo drift diferente não bloqueia de novo enquanto o primeiro persiste (o commit e o push o recusam).
+
+Validação do integrador em 2026-12-04 (v0.4.0): make check e make test-mutations executados nesta data. Revisão adversarial somente leitura em duas lentes sobre 029bf34 (nenhum alto, sete médios, o resto baixo; todos reproduzidos): nome de função sem hífen recusado na citação da AC, bibliotecas de teste reais não reconhecidas, lembrete em comentário aceito como asserção, spec ativa ilegível que só avisava, arquivo grande estourando o tempo do lembrete, aviso duplicado na edição e falta de nota para quem atualiza. As correções entraram no commit seguinte, com teste e contraprova. Limites: a emenda da Constitution (1.2.0) aguarda a aprovação explícita da §9 na revisão do PR; teste versionado como symlink ou em submódulo é lido como ausente no commit; o disparo no cliente real não foi exercitado.
