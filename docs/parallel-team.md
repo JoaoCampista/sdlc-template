@@ -63,5 +63,5 @@ Curto (uns 5.000 caracteres):
 - o que fez por AC, com arquivo:linha e o nome do teste;
 - as mutações das paredes e o resultado de cada uma;
 - os comandos rodados, com a saída resumida;
-- o que ficou de fora, e por quê; as lacunas de spec, com a linha;
+- o que ficou de fora, e por quê; as lacunas de spec, com a linha; as decisões tomadas sem a spec, uma por linha;
 - a lista exata dos arquivos tocados.

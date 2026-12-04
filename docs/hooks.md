@@ -70,7 +70,7 @@ No modo `testes: bloqueia`, o texto da pendência lista as lacunas; cada AC reso
 
 ### Profundidade da spec (avisos na spec in_review)
 
-A spec está pronta para o G1 quando quem implementa não precisa decidir comportamento (AGENTS.md, Regra 6). O lint aponta três sinais baratos de spec rasa. São avisos, nunca recusa, e só falam na spec `in_review` (o do design fala enquanto ele for aplicável):
+A spec está pronta para o G1 quando quem implementa não precisa decidir comportamento (AGENTS.md, Regra 6). O lint aponta três sinais baratos de spec rasa. São avisos, nunca recusa. O R8 e o R10 falam na spec `in_review`; o R9, no design aplicável em `draft` ou `in_review`. Depois do aceite se calam:
 
 | Aviso | O que ele vê | O que fazer |
 |---|---|---|
@@ -78,7 +78,7 @@ A spec está pronta para o G1 quando quem implementa não precisa decidir compor
 | R9 | O design.md aplicável não tem linha, na seção Estado por estado, para carregamento, vazio ou erro | Descreva o estado, ou escreva "não se aplica" com o motivo |
 | R10 | Nenhuma AC da spec fala de erro, recusa ou limite | Escreva as ACs do que dá errado; só o caminho feliz está descrito |
 
-São heurísticas de forma. O R8 conta como citação qualquer texto do arquivo de teste com cara de AC, inclusive dado de fixture, e não vê o rótulo emprestado de uma AC que existe. O R10 procura palavras (erro, recusa, limite, não, sem, 4xx e parecidas, em português e inglês) e se satisfaz com uma. O R9 lê as linhas da tabela e os itens de lista, não o parágrafo de orientação do modelo. O que eles não veem é do checklist de .claude/rules/specs.md e da revisão.
+São heurísticas de forma. O R8 conta como citação qualquer texto do arquivo de teste com cara de AC, inclusive dado de fixture, e não vê o rótulo emprestado de uma AC que existe. O R10 lê cada AC com os seus subitens, procura palavras (erro, recusa, limite, bloqueio, máximo, não, sem, "responde 404" e parecidas, em português e inglês) e se satisfaz com uma. O R9 lê as linhas de tabela (sem o cabeçalho), os itens de lista e os subtítulos da seção, não o parágrafo de orientação do modelo; o nome do estado precisa aparecer ("carregando", "vazio", "erro" ou "falha"). O R8 reconhece o mesmo arquivo de teste mesmo que duas specs escrevam o caminho de formas diferentes. O que eles não veem é do checklist de .claude/rules/specs.md e da revisão.
 
 ### Aviso de desenho defasado (tela e arquitetura)
 

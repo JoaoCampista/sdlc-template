@@ -345,6 +345,25 @@ class Tooling(RepoCase):
         (other / 'spec.md').write_text(feature('F-OTHER-V1').replace('- **AC-1.** Works.', '- **AC-7.** Fails well when the list is empty. @test:tests/example.py\n- **AC-' + '12b.** Refuses the rest.'))
         self.assertNotIn('AVISO', lint())  # a file two specs point at is a stranger to neither
         self.assertNotIn('AVISO', lint(other / 'spec.md'))
+        (other / 'spec.md').write_text((other / 'spec.md').read_text().replace('@test:tests/example.py', '@test:./tests//example.py'))
+        self.assertNotIn('AVISO', lint())  # the same file however each spec spells the path
+        self.assertNotIn('AVISO', lint(other / 'spec.md'))
+        shutil.rmtree(other)
+        # What the check cannot read is never a refusal: a number no AC has does not break the lint.
+        test.write_text(EVIDENCE + '# AC-2\nBLOB = "AC' + '7' * 5000 + '"\n')
+        self.assertNotIn('AVISO', lint())
+        # The whole AC is read, with its sub-items; a word that only contains "erro" or a plain quantity is no limit.
+        test.write_text(EVIDENCE)
+        for body, warned in (('Cadastro de cliente.', True), ('Cadastro de cliente. @test:tests/example.py\n  - e-mail incorreto volta ao formulário', False), ('O envio acima de 10 MB é bloqueado.', False),
+                             ('Blocks the push when the tasks are stale.', False), ('A ferrovia aparece no mapa com 500 pontos.', True), ('Dismissing the banner keeps the draft.', True), ('Responde 404 fora da lista.', False)):
+            spec.write_text(feature().replace(one, f'- **AC-1.** {body}' + ('' if '@test' in body else ' @test:tests/example.py')))
+            self.assertEqual('AVISO [R10]' in lint(), warned, body)
+        # At the edit of the spec the agent hears the stray AC once.
+        spec.write_text(both)
+        test.write_text(EVIDENCE + '# AC-2\n# AC-9\n')
+        heard = self.hook('post-spec-edit.sh', dict(cwd=str(self.root), tool_input=dict(file_path=str(spec)))).stdout
+        self.assertEqual(heard.count('AVISO [R8]'), 1)
+        test.write_text(EVIDENCE + '# AC-2\n')
         # At the edit the agent hears it, as with the other warnings.
         spec.write_text(feature())
         test.write_text(EVIDENCE)
@@ -367,4 +386,17 @@ class Tooling(RepoCase):
         self.assertNotIn('AVISO', lint(design))
         design.write_text(template.replace('applicable: true', 'applicable: false'))
         self.assertNotIn('AVISO', lint(design))
+        # While the design can change: draft and in review speak; after its acceptance, or retired, it is silent.
+        for status, warned in (('draft', True), ('in_review', True), ('approved', False), ('deprecated', False)):
+            design.write_text(template.replace('status: draft', f'status: {status}'))
+            self.assertEqual('AVISO [R9]' in lint(design), warned, status)
+        # The header of a table is not a row, in any table of the section; numbered items and sub-headings are answers.
+        design.write_text(template.replace(row, row + '\n\n| Variante | Carregamento | Vazio | Erro |\n|---|---|---|---|\n| mobile | igual | igual | igual |'))
+        self.assertIn('sem linha para: carregamento, vazio, erro', lint(design))
+        design.write_text(template.replace(row, row + '\n\n1. Carregando: esqueleto da lista.\n2. Vazio: não se aplica.\n\n### Erro do servidor\nAviso com nova tentativa.'))
+        self.assertNotIn('AVISO', lint(design))
+        # At the edit of the design the agent hears it once.
+        design.write_text(template)
+        heard = self.hook('post-spec-edit.sh', dict(cwd=str(self.root), tool_input=dict(file_path=str(design)))).stdout
+        self.assertEqual(heard.count('AVISO [R9]'), 1)
 

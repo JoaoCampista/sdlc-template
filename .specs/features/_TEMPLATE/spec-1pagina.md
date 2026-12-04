@@ -45,7 +45,7 @@ alguém consegue ver.
 
 > O teste de cada AC cita o identificador dela (`AC-1` num comentário, docstring ou título do caso; `AC_1` num nome de função também conta) e tem asserção: o lint confere. O `@test:` é o caminho do arquivo.
 
-> Antes do G1: cada resposta e cada erro do contrato tem a sua AC; cada AC diz o efeito e o que não pode mudar; a AC provada por conferência visual, e não por teste, diz isso e aponta o design.md. Comportamento que o teste cobre sem AC é lacuna desta lista.
+> Antes do G1, passe o checklist "Pronta para o G1" de .claude/rules/specs.md: quem implementa não deve precisar decidir comportamento.
 
 ## Risks
 <um a três, numa linha cada, com a mitigação>
