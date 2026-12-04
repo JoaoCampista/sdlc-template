@@ -388,11 +388,16 @@ def asserts(text):
     return any(re.search(pattern, code, re.M) for pattern in extra)
 
 
-ANY_AC = re.compile(r'(?<![A-Za-z0-9-])AC[-_]?([0-9]+)([a-z]?)(?![0-9a-z])', re.I)
+ANY_AC = re.compile(r'(?<![A-Za-z0-9-])AC[-_]?([0-9]{1,6})([a-z]?)(?![0-9a-z])', re.I)
 # An AC that speaks of what goes wrong or of a bound; a spec with none describes only the happy path.
-LIMIT = re.compile(r'erro|inv[áa]lid|recus|negad|nega\b|falh|limite|rejeit|duplic|repetid|expir|ausente|vazi[oa]|nunca|\bn[ãa]o\b|\bsem\b|\b[45][0-9]{2}\b|error|fail|invalid|reject|refus|denied|wrong|empty|missing|never|nothing|\bnot\b', re.I)
+LIMIT = re.compile(
+    r'\berros?\b|inv[áa]lid|recus|negad|\bnega\b|falh|limite|rejeit|\bduplicad|repetid|expir|ausente|vazi[oa]|nunca|\bn[ãa]o\b|\bsem\b'
+    r'|bloque|imped|proib|m[áa]xim|m[íi]nim|exced|indispon|incorret|timeout'
+    r'|\berrors?\b|\bfail(?:s|ed|ure|ures)?\b|invalid|reject|refus|\bden(?:y|ies|ied)\b|wrong|empty|\bmissing\b|never|nothing|\bnot\b|cannot|\bblock|exceed|forbid|at most'
+    r'|\b(?:responde|devolve|status|c[óo]digo|returns?|code)\s+[45][0-9]{2}\b', re.I)
 # The states every screen has; a design that skips one leaves the builder to invent it.
 STATES = (('carregamento', r'carreg|loading'), ('vazio', r'vazi[oa]|empty'), ('erro', r'erro|falh|error'))
+TEST_REF = re.compile(r'@test:([^ )`]+)')
 
 
 def read_test(target):
@@ -400,9 +405,21 @@ def read_test(target):
         return handle.read(TEST_BYTES).decode('utf-8', 'replace')
 
 
+def test_key(raw, root=ROOT):
+    """The test file as one name however the spec spells it (./tests/a.py, tests//a.py); None outside the project."""
+    target = (root / test_path(raw)).resolve()
+    return target.relative_to(root).as_posix() if root in target.parents else None
+
+
+def ac_blocks(content):
+    """Each AC with its continuation lines and sub-items, up to the next AC or the next section."""
+    section = content.split('## Acceptance Criteria', 1)[-1].split('\n## ', 1)[0]
+    return re.split(r'(?m)^(?=- \*\*AC-[0-9]+[a-z]?\.\*\* )', section)[1:]
+
+
 def known_acs(root=ROOT):
     """For each test file, every AC of every feature and component spec that points at it: a test may name any AC
-    of its spec, and a file two specs point at is a stranger to neither."""
+    of its spec, and a file two specs point at is a stranger to neither. Read once per lint run, not once per spec."""
     owners = {}
     for folder in ('features', 'components'):
         for path in sorted((root / '.specs' / folder).rglob('*.md')):
@@ -415,44 +432,59 @@ def known_acs(root=ROOT):
             found = AC_LINE.findall(content)
             every = {ac for ac, _ in found}
             for _, body in found:
-                for raw in re.findall(r'@test:([^ )`]+)', body):
-                    owners.setdefault(test_path(raw), set()).update(every)
+                for raw in TEST_REF.findall(body):
+                    key = test_key(raw, root)
+                    if key:
+                        owners.setdefault(key, set()).update(every)
     return owners
 
 
-def stray_acs(content, root=ROOT):
+def stray_acs(content, root=ROOT, owners=None):
     """ACs a test names that no spec pointing at that test has (R8): a mistyped label or a spec left behind.
     Returns (test path, sorted ids). Form only, like the rest: a fixture string that looks like an AC counts, and
     a label borrowed from an AC that does exist is not seen here."""
-    owners = known_acs(root)
+    owners = known_acs(root) if owners is None else owners
     lines = AC_LINE.findall(content)
     every = {ac for ac, _ in lines}
-    mine = {test_path(raw): every for _, body in lines for raw in re.findall(r'@test:([^ )`]+)', body)}
+    mine = {}
+    for _, body in lines:
+        for raw in TEST_REF.findall(body):
+            key = test_key(raw, root)
+            if key:
+                mine.setdefault(key, test_path(raw))
     found = []
-    for test, acs in sorted(mine.items()):
-        target = (root / test).resolve()
-        if root not in target.parents or not target.is_file():
+    for key, shown in sorted(mine.items()):
+        target = root / key
+        if not target.is_file():
             continue
         try:
             text = read_test(target)
         except OSError:
             continue
-        known = acs | owners.get(test, set())
-        cited = {f'AC-{number}{suffix.lower()}' for number, suffix in ANY_AC.findall(text)}
-        strays = sorted(cited - known, key=lambda ac: (int(re.search(r'[0-9]+', ac).group()), ac))
+        known = every | owners.get(key, set())
+        cited = {(number.lstrip('0') or '0', suffix.lower()) for number, suffix in ANY_AC.findall(text)}
+        strays = [f'AC-{number}{suffix}' for number, suffix in sorted(cited, key=lambda ac: (len(ac[0]), ac)) if f'AC-{number}{suffix}' not in known]
         if strays:
-            found.append((test, strays))
+            found.append((shown, strays))
     return found
 
 
 def missing_states(content):
-    """States the 'Estado por estado' section of a design names in no table row or list item (R9). The guidance
-    paragraph of the template does not count: only rows and items do, and 'não se aplica' in one of them is an answer."""
+    """States the 'Estado por estado' section of a design names in no table row, list item or sub-heading (R9).
+    The guidance paragraph of the template and the header of each table do not count; 'não se aplica' in a row
+    or an item is an answer."""
     section = content.split('## Estado por estado', 1)[-1].split('\n## ', 1)[0]
     lines = [line.strip() for line in section.splitlines()]
-    table = [line for line in lines if line.startswith('|') and not re.fullmatch(r'[\s|:-]+', line)]
-    items = [line for line in lines if line.startswith(('- ', '* '))]
-    text = '\n'.join(table[1:] + items)  # the first row of a table is its header
+    rule = lambda line: bool(re.fullmatch(r'[\s|:-]*-[\s|:-]*', line))
+    kept = []
+    for position, line in enumerate(lines):
+        if line.startswith('|'):
+            header = position + 1 < len(lines) and rule(lines[position + 1])
+            if not rule(line) and not header:
+                kept.append(line)
+        elif re.match(r'(?:[-*+]|[0-9]+[.)])\s+\S|#{3,}\s+\S', line):
+            kept.append(line)
+    text = '\n'.join(kept)
     return [name for name, pattern in STATES if not re.search(pattern, text, re.I)]
 
 
@@ -484,6 +516,7 @@ def ac_evidence(content, root=ROOT):
 
 def lint(paths):
     errors, warnings = [], []
+    owners = None  # the ACs every test answers for: read once, when the first spec in review asks
     for raw in paths:
         path = Path(raw)
         if '_TEMPLATE' in path.parts or path.name in ('_TEMPLATE.md', 'ADR-000-template.md', 'README.md'):
@@ -532,14 +565,20 @@ def lint(paths):
                 elif status == 'in_review' and lacking:
                     listed = '; '.join(f'{ac} ({rule} {what}: {test})' for ac, test, rule, what in lacking[:6])
                     warnings.append(f'AVISO [R5] {path}: {len(lacking)} lacuna(s) na evidência de teste, que o approved recusa: {listed}')
-                # Depth of the spec, pointed out while it can still change (in review); heuristics, so never a refusal.
+                # Depth of the spec, pointed out while it can still change (in review); heuristics, so never a refusal:
+                # what they cannot read is said as a warning, not raised.
                 if status == 'in_review':
-                    strays = stray_acs(content)
-                    if strays:
-                        listed = '; '.join(f'{test} ({", ".join(ids[:6])})' for test, ids in strays[:6])
-                        warnings.append(f'AVISO [R8] {path}: teste cita AC que nenhuma spec que o aponta tem (rótulo errado ou spec desatualizada; comportamento testado sem AC é lacuna da spec): {listed}')
-                    if not any(LIMIT.search(re.sub(r'@test:\S+', '', body)) for _, body in acs):
-                        warnings.append(f'AVISO [R10] {path}: nenhuma AC fala de erro, recusa ou limite; só o caminho feliz está descrito')
+                    try:
+                        if owners is None:
+                            owners = known_acs()
+                        strays = stray_acs(content, owners=owners)
+                        if strays:
+                            listed = '; '.join(f'{test} ({", ".join(ids[:6])})' for test, ids in strays[:6])
+                            warnings.append(f'AVISO [R8] {path}: teste cita AC que nenhuma spec que o aponta tem (rótulo errado ou spec desatualizada; comportamento testado sem AC é lacuna da spec): {listed}')
+                        if not any(LIMIT.search(TEST_REF.sub('', block)) for block in ac_blocks(content)):
+                            warnings.append(f'AVISO [R10] {path}: nenhuma AC fala de erro, recusa ou limite; só o caminho feliz está descrito')
+                    except Exception as exc:  # noqa: BLE001 - an advisory check never fails the lint
+                        warnings.append(f'AVISO [R8] {path}: a profundidade não pôde ser conferida ({type(exc).__name__}); nada é recusado por isso')
                 section = content.split('## NEEDS_CLARIFICATION', 1)[-1].split('\n## ', 1)[0]
                 needs_open = not all(line.strip() in ('', '- nenhum', '- none') for line in section.splitlines())
                 if status == 'approved':
@@ -550,10 +589,11 @@ def lint(paths):
             if kind == 'design':
                 require(fm.get('applicable') in ('true', 'false'), 'R1 design exige applicable: true|false')
                 require(fm.get('parent', '').startswith(('F-', 'C-')), 'R1 design deve referenciar feature/componente')
-                if fm.get('applicable') == 'true' and status != 'deprecated':
+                # While the design can still change; after its acceptance it is late, as for the spec.
+                if fm.get('applicable') == 'true' and status in ('draft', 'in_review'):
                     absent = missing_states(content)
                     if absent:
-                        warnings.append(f'AVISO [R9] {path}: Estado por estado sem linha para: {", ".join(absent)}; descreva o estado ou escreva "não se aplica" com o motivo')
+                        warnings.append(f'AVISO [R9] {path}: Estado por estado sem linha para: {", ".join(absent)}; descreva o estado numa linha da tabela ou num item de lista, ou escreva ali "não se aplica" com o motivo')
             if kind == 'tasks':
                 rows = [line for line in content.splitlines() if re.match(r'^\| T-[0-9]+ \|', line)]
                 require(rows, 'R3 tasks sem tarefas')

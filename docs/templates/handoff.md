@@ -6,7 +6,7 @@
 - ACs e tasks abrangidas:
 - Arquivos editáveis e arquivos de outros responsáveis:
 - Decisões / ADRs / design aplicáveis:
-- Decisões tomadas sem a spec (o que o código decidiu e a spec não dizia; cada uma volta à spec ou vira pendência com dono):
+- Decisões tomadas sem a spec (o que o código decidiu e a spec não dizia; cada uma volta à spec antes do aceite: AGENTS.md, Regra 6):
 - Comandos executados e resultados (incluindo falhas):
 - Evidências persistentes:
 - Pendências / bloqueios / próximo passo:

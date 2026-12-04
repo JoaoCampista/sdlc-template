@@ -3,7 +3,7 @@ id: PLAN-F-SDD-TOOLING-V1
 kind: plan
 title: Plano de evolução do tooling
 parent: F-SDD-TOOLING-V1
-version: 0.5.0
+version: 0.5.1
 status: in_review
 last_updated: 2026-12-04
 ---
@@ -30,3 +30,5 @@ O lint só conferia que cada AC apontava um caminho: teste inexistente passava e
 
 ## Quinta leitura (v0.5.0, 2026-12-04)
 Um ensaio de ponta a ponta (spec, tela, back, front e testes de uma feature pequena) mostrou onde a spec ficou rasa: o construtor decidiu comportamento que a spec não dizia, testou resposta sem AC própria e inventou estados de tela que o design não cobria. A resposta tem três partes: um critério de pronta para o G1, escrito na lei e num checklist curto; o relato das decisões tomadas sem a spec, que volta à spec; e três avisos do lint para o que é barato de ver (R8, R9, R10), só em in_review e sem recusa, porque são heurísticas. Não muda a Constitution: a §7 lista o que o lint rejeita, e estes só avisam.
+
+v0.5.1, mesma data: a revisão adversarial achou o lint quadrático (a lista de ACs por teste era relida a cada spec), o R9 falando para sempre num design aceito e os modelos mandando escrever uma AC provada só por conferência visual, que o próprio lint recusa. Consertado: leitura única por rodada, R9 só no design em draft ou in_review, toda AC com teste e a captura como evidência a mais, e uma frase só, na Regra 6, para o destino da decisão tomada sem a spec.
