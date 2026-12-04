@@ -19,7 +19,11 @@ from sdd import ROOT  # noqa: E402
 HOOKS = ROOT / '.claude/hooks'
 STATE = ROOT / '.sdd'
 AUTO_LOG = STATE / 'auto-aprovado.log'
-DEFAULTS = dict(roles={}, infra_roots=[], fences=[], long_runs=['check', 'test', 'test-integration', 'test-mutations'])
+# Each end-of-turn check and the task check of the push either blocks or warns. Only the drift blocks by default: the
+# commit and the push refuse it anyway. The others cost a turn each time and are shown to the human instead.
+MODES = dict(drift='bloqueia', reconciliacao='avisa', governanca='avisa', papeis='avisa', infra='avisa', tasks='avisa')
+DEFAULTS = dict(roles={}, infra_roots=[], fences=[], long_runs=['check', 'test', 'test-integration', 'test-mutations'],
+                modes=MODES, writers=[], post_edit=[])
 INTERVENTIONS = ('deny', 'ask', 'block', 'rc2', 'recusa', 'falha', 'aponta')
 
 
@@ -52,7 +56,76 @@ def config():
             raise ValueError('harness.json: cada trava exige name, run (lista) e paths (lista)')
     if not isinstance(merged['long_runs'], list) or not all(isinstance(item, str) for item in merged['long_runs']):
         raise ValueError('harness.json: long_runs deve ser lista de textos')
+    modes = merged['modes']
+    if not isinstance(modes, dict) or any(key not in MODES or value not in ('bloqueia', 'avisa') for key, value in modes.items()):
+        raise ValueError(f"harness.json: modes aceita {', '.join(MODES)} com o valor bloqueia ou avisa")
+    merged['modes'] = dict(MODES, **modes)
+    texts = lambda value: isinstance(value, list) and bool(value) and all(isinstance(item, str) and item for item in value)
+    if not isinstance(merged['writers'], list) or not all(texts(item) for item in merged['writers']):
+        raise ValueError('harness.json: writers deve ser lista de comandos, cada um uma lista de textos (programa e subcomando)')
+    if not isinstance(merged['post_edit'], list) or not all(isinstance(item, dict) for item in merged['post_edit']):
+        raise ValueError('harness.json: post_edit deve ser lista de objetos')
+    for item in merged['post_edit']:
+        limit = item.get('timeout', 30)
+        if (not isinstance(item.get('name'), str) or not item['name'] or not texts(item.get('match')) or not texts(item.get('run'))
+                or isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 120):
+            raise ValueError('harness.json: cada post_edit exige name, match (lista de padrões), run (lista) e timeout de 1 a 120 s')
     return merged
+
+
+def stop_answer(payload, problems, keys):
+    """The single answer of a Stop hook: exactly one JSON object on stdout, diagnostics on stderr.
+
+    problems: (key, text) pairs; keys: every key the calling hook answers for (it clears only its own records). A key
+    is a mode of harness.json; one that is not a mode (what could not be checked) always blocks. A blocking problem blocks once: the same text only informs afterwards, also in a later turn, until
+    it changes (a new finding blocks again). A warning reaches the human as a systemMessage, once per text; the next
+    session shows it again. An unreadable configuration counts every problem as blocking.
+    """
+    active = payload.get('stop_hook_active', False)
+    if not isinstance(active, bool):
+        raise ValueError('stop_hook_active deve ser booleano')
+    try:
+        modes = config()['modes']
+    except ValueError:
+        modes = {}
+    grouped = {}
+    for key, text in problems:
+        grouped.setdefault(key, []).append(text)
+    block, warn, informed = [], [], []
+    for key, texts in grouped.items():
+        blocking = modes.get(key, 'bloqueia') == 'bloqueia'
+        # The record carries how the finding spoke: one that only warned still blocks once when the mode changes.
+        text = ('bloqueia: ' if blocking else 'avisa: ') + ' '.join(texts)
+        seen = STATE / 'stop-seen' / key
+        try:
+            repeated = seen.read_text() == text
+        except OSError:
+            repeated = False
+        text = text.split(': ', 1)[1]
+        if repeated or (blocking and active):
+            informed.append(text)
+            continue
+        (block if blocking else warn).append(text)
+        try:
+            seen.parent.mkdir(parents=True, exist_ok=True)
+            seen.write_text(('bloqueia: ' if blocking else 'avisa: ') + text)
+        except OSError:
+            print(f'Stop: não gravei .sdd/stop-seen/{key}; o mesmo achado volta na próxima parada', file=sys.stderr)
+    for key in keys:
+        if key not in grouped:
+            try:
+                (STATE / 'stop-seen' / key).unlink()  # the finding is gone: a new one of the same kind speaks again
+            except OSError:
+                pass
+    if informed:
+        print('Stop (já avisado): ' + ' '.join(informed), file=sys.stderr)
+    if block:
+        print(json.dumps(dict(decision='block', reason=' '.join(block + warn)), ensure_ascii=False))
+    elif warn:
+        print('Stop (aviso): ' + ' '.join(warn), file=sys.stderr)
+        print(json.dumps(dict(systemMessage='SDD, aviso do fim do turno: ' + ' '.join(warn)), ensure_ascii=False))
+    else:
+        print('{}')
 
 
 def stage():

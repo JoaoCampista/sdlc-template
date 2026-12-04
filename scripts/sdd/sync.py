@@ -222,6 +222,20 @@ def role_findings():
     return findings
 
 
+def role_report():
+    """Session lines: what each role has pending, and, once the product exists, the role whose warning is off."""
+    try:
+        roles = harness.config()['roles']
+        findings = role_findings() if head() else []
+    except (ValueError, subprocess.CalledProcessError) as exc:
+        return [f'- PAPÉIS ILEGÍVEIS: {exc}.']
+    lines = [f'- Desenho atrasado: {item}' for item in findings]
+    idle = sorted(role for role, spec in roles.items() if not spec.get('paths'))
+    if idle and not bootstrap_pending():
+        lines.append(f"- Papéis sem caminhos em .claude/harness.json (roles): {', '.join(idle)} — o aviso de desenho defasado desses papéis está desligado; liste os caminhos de arquitetura e de tela do projeto.")
+    return lines
+
+
 # --- infrastructure as code and what is applied ---------------------------------------------------------------------
 
 def infra_roots():
@@ -293,6 +307,8 @@ def infra_ack(directory, reason):
 
 def infra_report():
     try:
+        if not head():
+            return []  # no commit yet: nothing was committed, so nothing waits for an apply
         findings = infra_check()
     except (ValueError, subprocess.CalledProcessError) as exc:
         return [f'- INFRA ILEGÍVEL: {exc}.']
@@ -364,8 +380,9 @@ def init_marks():
     """Setup of a clone: with history and no mark yet, nothing local is pending, so the marks start at HEAD."""
     tip = head()
     if not tip:
+        print('Marcas das cobranças do fim do turno: sem commit ainda. Rode make setup de novo depois do primeiro commit para iniciá-las no HEAD.')
         return
-    targets = [STATE / 'governance-head'] + [role_file(role, 'head') for role in harness.config()['roles']]
+    targets =[STATE / 'governance-head'] + [role_file(role, 'head') for role in harness.config()['roles']]
     for target in targets:
         if not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)

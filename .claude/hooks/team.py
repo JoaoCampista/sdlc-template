@@ -28,84 +28,58 @@ def caller(payload):
     return next((str(payload[key]) for key in ('agent_id', 'agent_type') if payload.get(key) not in (None, '')), '')
 
 
-def answer(payload, problems):
-    """Block once with the reason; on the second stop in a row only inform, so the agent is never held in a loop."""
-    active = payload.get('stop_hook_active', False)
-    if not isinstance(active, bool):
-        raise ValueError('stop_hook_active deve ser booleano')
-    if problems and not active:
-        print(json.dumps(dict(decision='block', reason=' '.join(problems)), ensure_ascii=False))
-        return
-    if problems:
-        print('Stop (já avisado nesta parada): ' + ' '.join(problems), file=sys.stderr)
-    print('{}')
+def answer(payload, kind, problems, unchecked=False):
+    """One kind of finding per hook (a mode of harness.json: blocks or warns). What could not be checked is never a
+    warning: it blocks under its own key, once, so the agent is not held in a loop."""
+    key = kind + '-erro' if unchecked else kind
+    harness.stop_answer(payload, [(key, text) for text in problems], (kind, kind + '-erro'))
 
 
 def stop_governance(payload):
     tip = sync.head()
     if not tip:
-        return answer(payload, [])
+        return answer(payload, 'governanca', [])
     todo = 'atualize o product-spec (subagente produto), a Constitution (com o G2 do humano) ou trate a clarificação, ou registre "conferido, nada a mudar" com bash scripts/sdd/governance-sync.sh ack MOTIVO'
+    start = 'make setup inicia a marca no HEAD de um clone sem ela (rode depois do primeiro commit)'
     mark_file = STATE / 'governance-head'
     mark = sync.read_mark(mark_file)
     if mark is None:
-        return answer(payload, [f'GOVERNANÇA SEM REGISTRO: não há .sdd/governance-head — {todo}.'])
+        return answer(payload, 'governanca', [f'GOVERNANÇA SEM REGISTRO: não há .sdd/governance-head — {start}; com pendência, {todo}.'])
     if not sync.valid_mark(mark, tip):
-        return answer(payload, [f'GOVERNANÇA COM REGISTRO INVÁLIDO: .sdd/governance-head não é um commit do histórico do HEAD — {todo}.'])
+        return answer(payload, 'governanca', [f'GOVERNANÇA COM REGISTRO INVÁLIDO: .sdd/governance-head não é um commit do histórico do HEAD — {todo}.'])
     try:
         findings = sync.governance_check(mark)
     except ERRORS as exc:
-        return answer(payload, [f'GOVERNANÇA NÃO CONFERIDA: {exc} — {todo}.'])
+        return answer(payload, 'governanca', [f'GOVERNANÇA NÃO CONFERIDA: {exc} — {todo}.'], unchecked=True)
     if findings:
-        return answer(payload, [f"DOCUMENTOS DE CIMA ATRASADOS: {len(findings)} achado(s) desde {mark[:8]} ({'; '.join(findings[:6])}) — {todo}."])
+        return answer(payload, 'governanca', [f"DOCUMENTOS DE CIMA ATRASADOS: {len(findings)} achado(s) desde {mark[:8]} ({'; '.join(findings[:6])}) — {todo}."])
     try:
         mark_file.write_text(tip + '\n')  # nothing pending up to here: the mark advances
     except OSError:
         pass
-    answer(payload, [])
+    answer(payload, 'governanca', [])
 
 
 def stop_roles(payload):
     if not sync.head():
-        return answer(payload, [])
+        return answer(payload, 'papeis', [])
     try:
         findings = sync.role_findings()
     except ERRORS as exc:
-        findings = [f'PAPÉIS NÃO CONFERIDOS: {exc} — corrija .claude/harness.json ou o repositório Git.']
-    answer(payload, findings)
+        return answer(payload, 'papeis', [f'PAPÉIS NÃO CONFERIDOS: {exc} — corrija .claude/harness.json ou o repositório Git.'], unchecked=True)
+    answer(payload, 'papeis', findings)
 
 
 def stop_infra(payload):
     if not sync.head():
-        return answer(payload, [])
+        return answer(payload, 'infra', [])
     todo = 'rode o plano e o apply da raiz, ou registre "conferido, nada a aplicar" com bash scripts/sdd/infra-sync.sh ack RAIZ MOTIVO'
     try:
         findings = sync.infra_check()
     except ERRORS as exc:
-        return answer(payload, [f'INFRA NÃO CONFERIDA: {exc} — {todo}.'])
-    seen = STATE / 'infra-check-seen'
-    if not findings:
-        try:
-            seen.unlink()
-        except OSError:
-            pass
-        return answer(payload, [])
-    text = '\n'.join(findings)
-    # The same findings already blocked once: only the human clears them (a login, an apply), so blocking every turn
-    # again loops without news. New findings block again.
-    try:
-        repeated = seen.read_text() == text
-    except OSError:
-        repeated = False
-    if repeated:
-        payload = dict(payload, stop_hook_active=True)
-    elif not payload.get('stop_hook_active', False):
-        try:
-            STATE.mkdir(exist_ok=True)
-            seen.write_text(text)
-        except OSError:
-            print('Stop (infra): não gravei .sdd/infra-check-seen; a próxima parada bloqueia de novo', file=sys.stderr)
-    answer(payload, [f"INFRA COMMITADA SEM APPLY: {'; '.join(findings[:4])} — {todo}."])
+        return answer(payload, 'infra', [f'INFRA NÃO CONFERIDA: {exc} — {todo}.'], unchecked=True)
+    # The same findings speak once (harness.stop_answer): only the human clears them (a login, an apply).
+    answer(payload, 'infra', [f"INFRA COMMITADA SEM APPLY: {'; '.join(findings[:4])} — {todo}."] if findings else [])
 
 
 def role_mark(payload):
@@ -243,7 +217,8 @@ def main():
         try:
             stops[mode](payload)
         except ERRORS as exc:  # what the check cannot read is accused once, never green by omission
-            answer(payload, [f'TRAVA NÃO CONFERIDA ({mode}): {exc} — conserte o repositório Git ou a configuração e pare de novo.'])
+            kind = {'stop-governance': 'governanca', 'stop-roles': 'papeis', 'stop-infra': 'infra'}[mode]
+            answer(payload, kind, [f'TRAVA NÃO CONFERIDA ({mode}): {exc} — conserte o repositório Git ou a configuração e pare de novo.'], unchecked=True)
     elif mode == 'role-mark':
         role_mark(payload)
     elif mode == 'message-guard':

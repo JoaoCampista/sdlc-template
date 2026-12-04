@@ -6,15 +6,16 @@ Configuração do Claude Code: .claude/settings.json. Dependências: Bash e Pyth
 |---|---|---|
 | SessionStart | Produto/feature ativa, drift, fechamento anterior e escapes | Contexto curto; não instala nem executa serviços |
 | PreToolUse Edit/Write/MultiEdit/NotebookEdit | Caminho real; spec ativa; índice gerado; Git/enforcement | Objeto JSON com deny/ask ou objeto vazio |
-| PreToolUse Bash | Escritas simples, alguns comandos Git/destrutivos, execução opaca | deny/ask ou objeto vazio; não executa o comando inspecionado |
+| PreToolUse Bash e Monitor | Escritas simples, escritores do ecossistema (gerador, gerenciador de pacotes, formatador que reescreve), alguns comandos Git/destrutivos, execução opaca | deny/ask ou objeto vazio; não executa o comando inspecionado |
 | PostToolUse Edit/Write/MultiEdit | Lint do documento e reconstrução do índice | Falhas propagadas com exit 2, diagnóstico stderr |
+| PostToolUse Edit/Write/MultiEdit (adaptador) | Comandos do projeto (post_edit) no arquivo de código editado | Nunca bloqueia; falha, teto ou comando ausente voltam ao agente como contexto; inerte sem configuração |
 | PreToolUse Edit/Write (revisor) | Caminho real da escrita do spec-reviewer | deny fora da memória dele e da cópia de mutação |
 | PreToolUse SendMessage | Destino da mensagem de um subagente | deny se não for "main" |
 | Pre/PostToolUse Agent, Task, SendMessage | Pedido a um subagente de papel | Sem decisão; grava a marca quando o pedido rodou |
-| Stop | Drift e sequência de commits sem specs | JSON block; repetição retorna {} e diagnóstico stderr |
-| Stop (governança) | Product-spec, Constitution e clarificações desde a marca | block com os achados; sem achado, a marca avança |
-| Stop (papéis) | Caminhos de cada papel desde o último pedido ao subagente | block; inerte sem caminhos em harness.json |
-| Stop (infra) | IaC commitada depois do último apply registrado | block uma vez por achado; inerte sem raízes |
+| Stop | Drift e sequência de commits sem specs | Drift: block uma vez. Sequência sem specs: aviso (modes.reconciliacao) |
+| Stop (governança) | Product-spec, Constitution e clarificações desde a marca | Aviso ao humano por padrão (modes.governanca); sem achado, a marca avança |
+| Stop (papéis) | Caminhos de cada papel desde o último pedido ao subagente | Aviso por padrão (modes.papeis); inerte sem caminhos em harness.json |
+| Stop (infra) | IaC commitada depois do último apply registrado | Aviso por padrão (modes.infra); inerte sem raízes |
 | Git pre-commit | Specs e índice de snapshot do stage, com validators staged | Falha impede commit |
 | Git prepare-commit-msg | Spec ativa presente no stage | Atualiza Spec-Hash e preserva refs adicionais |
 | Git commit-msg | Conventional Commits | Falha impede commit |
@@ -32,6 +33,41 @@ Todos passam por .claude/hooks/_run.sh, que grava uma linha por rodada em .sdd/h
 | infra_roots | `{name, dir, exclude?, suffixes?}` por raiz de IaC | A trava de infra fica inerte |
 | fences | `{name, run (argv), paths}`: as travas que `make junction-check` roda quando um arquivo dos caminhos muda | Nada roda na junção |
 | long_runs | Alvos do make que não podem ir num pipe sem tee | Usa o padrão |
+| modes | `bloqueia` ou `avisa` para drift, reconciliacao, governanca, papeis, infra (fim do turno) e tasks (push) | Só o drift bloqueia; o resto avisa |
+| writers | Comandos do projeto que escrevem código, cada um uma lista (programa e subcomando), além dos que o guard já conhece | Só a lista embutida |
+| post_edit | `{name, match (padrões), run (argv, com {file}), timeout?}`: comandos que rodam no arquivo de código editado | Nada roda depois da edição |
+
+### Modos: o que bloqueia e o que avisa
+
+Uma cobrança do fim do turno custa um turno inteiro cada vez que bloqueia. O projeto de origem mediu isso e deixou no fim do turno só o aviso, com a recusa no commit, no push e na entrada. O template segue o mesmo padrão: o drift bloqueia uma vez (e o pre-commit e o pre-push o recusam em qualquer modo); reconciliação, governança, papéis, infra e tasks avisam. O aviso vai ao humano como mensagem do fim do turno, uma vez por achado, e volta no bloco de estado da sessão seguinte. Para bloquear, declare o modo:
+
+```json
+{ "modes": { "papeis": "bloqueia", "governanca": "bloqueia" } }
+```
+
+No modo que bloqueia, o mesmo achado bloqueia uma vez e depois só informa, também em turnos seguintes; achado novo bloqueia de novo (registro em .sdd/stop-seen/, escrito só pelo harness). O que a trava não conseguiu ler (Git ilegível, configuração inválida) bloqueia em qualquer modo.
+
+### Aviso de desenho defasado (tela e arquitetura)
+
+Liste em roles os caminhos cujo desenho cada papel mantém. Quando eles mudam depois do último pedido ao subagente, o fim do turno avisa "MUDOU sem o design" (ou o arquiteto) com o pedido a fazer, e a sessão seguinte repete em "Desenho atrasado". Depois do bootstrap, a sessão também acusa o papel sem caminhos, porque o aviso dele está desligado.
+
+```json
+{ "roles": { "design": { "paths": ["apps/web/src"], "pedido": "conferir a referência visual e o design.md contra a tela que mudou" },
+             "arquiteto": { "paths": ["apps/api/src", "packages", "infra"], "pedido": "atualizar os diagramas de arquitetura" } } }
+```
+
+### Escritores do ecossistema e adaptador pós-edição
+
+O guard Bash trata como escrita em código, além das formas simples do shell: geradores (create, init, new, degit, cookiecutter), mudanças no manifesto (add, remove, install com pacote, update) e formatadores que reescrevem (prettier --write, eslint --fix, black, ruff format, gofmt -w), também atrás de npx, dlx e exec. Sem spec ativa, nega; com spec, passa. O que só lê ou executa passa (test, run, build, install pelo lockfile, --check). A lista é heurística e cresce em writers: `[["make", "scaffold"]]`.
+
+O adaptador pós-edição roda o formatador ou o lint do projeto no arquivo editado. Nunca bloqueia; o erro volta ao agente. Exemplo para uma stack com gerenciador de pacotes (os comandos são do projeto, não vêm no template):
+
+```json
+{ "post_edit": [ { "name": "formato", "match": ["*.ts", "*.tsx"], "run": ["npx", "prettier", "--write", "{file}"], "timeout": 20 },
+                 { "name": "lint", "match": ["apps/*/src/*"], "run": ["npx", "eslint", "{file}"] } ] }
+```
+
+Um formatador que reescreve o arquivo muda o disco depois da edição: o agente relê o arquivo antes da edição seguinte. O adaptador só roda em arquivo de código dentro do repositório; specs, docs e o enforcement ficam fora.
 
 .claude/deploy-stage.json: `{"stage": "desenvolvimento"}` liga o estágio em que o guard não pergunta; ausente ou qualquer outra coisa é beta. O arquivo não vem no template, e criá-lo ou mudá-lo pede o humano.
 

@@ -14,7 +14,7 @@ import harness
 LONG_RUN = ('Rodada longa com a saída num pipe sem tee esconde o progresso: grave a saída inteira num arquivo, '
             'CMD > .sdd/ARQ.log 2>&1 (em segundo plano) ou CMD 2>&1 | tee .sdd/ARQ.log | grep …; o status se conta a qualquer hora no arquivo.')
 STATE_FILES = ('.sdd/roles', '.sdd/infra-applied', '.sdd/harness', '.sdd/governance-head', '.sdd/check-verdict', '.sdd/governance-ack.log',
-               '.sdd/infra-ack.log', '.sdd/auto-aprovado.log', '.sdd/infra-check-seen')
+               '.sdd/infra-ack.log', '.sdd/auto-aprovado.log', '.sdd/infra-check-seen', '.sdd/stop-seen')
 WRITES = re.compile(r'>|\b(tee|cp|mv|rm|rmdir|sed|ln|install|rsync|touch|dd|truncate)\b')
 PROTECTED = re.compile(r'\.claude/(hooks|settings|harness\.json|deploy-stage\.json|agents/spec-reviewer)|scripts/sdd|\.github|\.codex|\.sdd/(?!active-spec)', re.I)
 RAW_DENY = [
@@ -22,6 +22,75 @@ RAW_DENY = [
     (re.compile(r'--no-ver|core\.hooksPath|\bgit\b.*\bcommit\b.*\s-n(\s|$)'), 'Não contorne os hooks Git.'),
     (re.compile(r'\bgit\b.*\badd\b.*\s(-A|--all|-u|-f|--force|\.|:/)(\s|$)'), 'Stage por caminhos explícitos, sem -f/-A/--all/-u; confira o índice antes do commit.'),
 ]
+# Programs that write project files without a redirection: generators, package managers that change the manifest and
+# formatters that rewrite. A heuristic list, like the rest of this guard; the project extends it in harness.json
+# (writers). What only reads or runs (test, build, install from the lockfile) is not here.
+PACKAGE = {'create', 'init', 'install', 'i', 'add', 'remove', 'rm', 'uninstall', 'un', 'update', 'up', 'upgrade', 'dedupe', 'link', 'pkg', 'version', 'import'}
+LOCKED = {'--frozen-lockfile', '--immutable', '--locked', '--frozen'}
+SUB_WRITERS = {
+    'npm': PACKAGE, 'pnpm': PACKAGE, 'yarn': PACKAGE, 'bun': PACKAGE,
+    'cargo': {'new', 'init', 'add', 'remove', 'rm', 'fmt', 'fix', 'update', 'generate'},
+    'go': {'get', 'fmt', 'generate', 'mod', 'work'},
+    'dotnet': {'new', 'add', 'remove', 'format'},
+    'poetry': {'new', 'init', 'add', 'remove', 'update', 'lock'}, 'uv': {'init', 'add', 'remove', 'lock'},
+    'composer': {'init', 'require', 'remove', 'update', 'create-project'},
+    'bundle': {'init', 'add', 'remove', 'update', 'lock'},
+    'rails': {'new', 'generate', 'g', 'destroy', 'd'}, 'django-admin': {'startproject', 'startapp'},
+    'biome': {'format', 'check', 'lint'}, 'ruff': {'format', 'check'},
+}
+FLAG_WRITERS = {'prettier': {'--write', '-w'}, 'eslint': {'--fix'}, 'stylelint': {'--fix'}, 'biome': {'--write', '--fix', '--apply'},
+                'ruff': {'--fix'}, 'gofmt': {'-w'}, 'tsc': {'--init'}, 'rubocop': {'-a', '-A', '--autocorrect', '--autocorrect-all'},
+                'swift-format': {'-i', '--in-place'}, 'clang-format': {'-i'}}
+CHECK_FLAGS = {'--check', '--diff', '--dry-run', '--list-different', '-l'}
+REWRITERS = {'black', 'isort', 'rustfmt', 'autopep8', 'standardrb'}  # rewrite unless asked only to check
+RUNNERS = {'npx': 0, 'bunx': 0, 'uvx': 0, 'pnpx': 0, 'npm': ('exec', 'x'), 'pnpm': ('dlx', 'exec'), 'yarn': ('dlx', 'exec'), 'bun': ('x',), 'pipx': ('run',)}
+GENERATORS = re.compile(r'^(@[\w.-]+/)?(create-[\w.-]+|degit|tiged|giget|cookiecutter|copier|plop|hygen|yo)(@.*)?$|codemod', re.I)
+
+
+def writer(executable, args, depth=0):
+    """The name of what writes project files, or ''. Conservative both ways: unknown programs are not accused here."""
+    plain = [a for a in args if not a.startswith('-')]
+    flags = {a.split('=', 1)[0] for a in args if a.startswith('-')}
+    name = executable.lower()
+    try:
+        extra = harness.config()['writers']
+    except ValueError:
+        extra = []
+    for tokens in extra:
+        if name == tokens[0].lower() and plain[:len(tokens) - 1] == tokens[1:]:
+            return ' '.join(tokens)
+    runner = RUNNERS.get(name)
+    inner = None
+    if runner == 0:
+        inner = plain
+    elif runner and plain and plain[0] in runner:
+        inner = plain[1:]
+    if inner is not None:
+        if not inner or depth > 2:
+            return ''
+        if GENERATORS.search(inner[0]):
+            return f'{name} {inner[0]}'
+        start = args.index(inner[0])
+        found = writer(Path(inner[0]).name.split('@', 1)[0] or inner[0], args[start + 1:], depth + 1)
+        return f'{name} {found}' if found else ''
+    if name in REWRITERS:
+        return '' if flags & CHECK_FLAGS else name
+    if name in FLAG_WRITERS and flags & FLAG_WRITERS[name]:
+        return f'{name} {sorted(flags & FLAG_WRITERS[name])[0]}'
+    subs = SUB_WRITERS.get(name)
+    if subs and plain and plain[0] in subs:
+        sub = plain[0]
+        if name in ('biome', 'ruff'):
+            # format rewrites unless only checking; check and lint write only with a fix flag (handled above)
+            return f'{name} {sub}' if sub == 'format' and not flags & CHECK_FLAGS else ''
+        if sub in ('install', 'i') and (flags & LOCKED or len(plain) == 1):
+            return ''  # from the lockfile or the bare install of what the manifest already declares: no new dependency
+        if name == 'go' and sub in ('mod', 'work') and plain[1:2] and plain[1] in ('verify', 'graph', 'why', 'download'):
+            return ''
+        return f'{name} {sub}'
+    return ''
+
+
 RAW_HOLD = re.compile(r'reset\s.*--hard|\bgit\b.*\bclean\b|\bpush\b.*(--force|\s-f(\s|$))|\b(DROP|TRUNCATE|DELETE\s+FROM|FLUSHALL|FLUSHDB)\b|--volumes|\sprune\b|\bdown\b.*\s-v(\s|$)', re.I)
 
 
@@ -194,6 +263,10 @@ def bash_guard(command, cwd, depth=0, agent=''):
             pending = stronger(pending, decision('ask', 'Remoção potencialmente destrutiva: confirme o alvo e a autorização existente.'))
         if executable in ('psql', 'mysql', 'redis-cli', 'docker', 'podman') and re.search(r'\b(DROP|TRUNCATE|DELETE\s+FROM|FLUSHALL|FLUSHDB)\b', command, re.I):
             return decision('ask', 'Operação sobre dados: revisar destino real e autorização antes de executar.', hold=True)
+        writes = writer(executable, args)
+        if writes:
+            reason = code_reason()
+            if reason: return decision('deny', f'{reason} ({writes} escreve arquivos do projeto.)')
         paths = []
         plain = [a for a in args if not a.startswith('-')]
         if executable in ('touch', 'mkdir', 'tee', 'rm', 'rmdir'): paths = plain

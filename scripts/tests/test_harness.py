@@ -197,12 +197,58 @@ class Harness(RepoCase):
         self.assertEqual(target.read_text(), '{"hooks": {}}')
 
     def test_distributed_configuration_is_inert_and_valid(self):
-        """AC-8/10/13: the template ships no stage, no role paths and no IaC roots."""
-        self.assertFalse((SOURCE / '.claude/deploy-stage.json').exists())
+        """AC-8/10/13/21: the template ships no stage, no role paths, no IaC roots and no product command; a project
+        that finished its bootstrap owns that configuration, so only what stays true for it is checked."""
         config = json.loads((SOURCE / '.claude/harness.json').read_text())
-        self.assertTrue(all(role['paths'] == [] for role in config['roles'].values()))
-        self.assertEqual(config['infra_roots'], [])
         for role in config['roles']:
             self.assertTrue((SOURCE / '.claude/agents' / f'{role}.md').is_file(), role)
+        product = (SOURCE / '.specs/product/product-spec.md').read_text()
+        if 'bootstrap: pending' not in product.split('---')[1]:
+            return
+        self.assertFalse((SOURCE / '.claude/deploy-stage.json').exists())
+        self.assertTrue(all(role['paths'] == [] for role in config['roles'].values()))
+        self.assertEqual(config['infra_roots'], [])
+        self.assertEqual((config.get('writers', []), config.get('post_edit', []), config.get('modes', {})), ([], [], {}))
         for fence in config['fences']:
             self.assertTrue(os.path.exists(SOURCE / 'scripts/tests' / fence['run'][-1]), fence['name'])
+
+    def post(self, path, **extra):
+        payload = dict(hook_event_name='PostToolUse', tool_name='Edit', cwd=str(self.root), tool_input=dict(file_path=str(path)), **extra)
+        result = self.run_hook('post-code-edit.sh', payload)
+        return json.loads(result.stdout).get('hookSpecificOutput', {}).get('additionalContext', ''), result
+
+    def test_post_edit_adapter_only_warns(self):
+        """AC-20: the project's command runs on the edited code file, never blocks, and stays out of free files."""
+        (self.root / 'src').mkdir()
+        code, doc = self.root / 'src/app.ts', self.root / 'docs/a.md'
+        code.write_text('x\n'); doc.parent.mkdir(); doc.write_text('x\n')
+        tool = self.root / 'tools.sh'
+        tool.write_text('#!/usr/bin/env bash\necho "ran $2" >> "$1"\n[ "${3:-}" = fail ] && { echo "linha 3: erro de lint ' + 'A' * 40 + '"; exit 3; }\n[ "${3:-}" = slow ] && sleep 30\nexit 0\n')
+        ran = self.root / 'ran.log'
+        entry = lambda name, match, *more, **kw: dict(name=name, match=match, run=['bash', 'tools.sh', str(ran), '{file}', *more], **kw)
+        self.assertEqual(self.post(code)[0], '')  # nothing configured: inert
+        self.assertFalse(ran.exists())
+        self.harness_config(post_edit=[entry('formata', ['*.ts', '*.tsx']), entry('outro', ['*.py'])])
+        self.assertEqual(self.post(code)[0], '')
+        self.assertEqual(ran.read_text(), 'ran src/app.ts\n')  # the matching entry ran once, with the path relative to the root
+        for path in (doc, self.root / '.specs/features/F-EXAMPLE-V1/spec.md', self.root / '.claude/hooks/guard.py', self.root.parent / 'outside.ts', self.root / 'src/missing.ts'):
+            self.assertEqual(self.post(path)[0], '', path)
+        self.assertEqual(ran.read_text(), 'ran src/app.ts\n')
+        # A failure goes back to the agent as context, masked, and the hook still exits 0 with one JSON object.
+        self.harness_config(post_edit=[entry('lint', ['src/*'], 'fail'), entry('lento', ['*.ts'], 'slow', timeout=1), dict(name='ausente', match=['*.ts'], run=['no-such-program-sdd', '{file}'])])
+        context, result = self.post(code)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn('lint saiu com 3 em src/app.ts', context)
+        self.assertIn('erro de lint', context)
+        self.assertNotIn('A' * 40, context)
+        self.assertIn('lento: passou do teto de 1 s', context)
+        self.assertIn('ausente: o comando não rodou', context)
+        self.assertEqual(self.log_rows()[-1]['rc'], 0)
+        # Invalid configuration or input: a warning, never a block and never silence.
+        for broken in ('{broken', json.dumps(dict(post_edit=[dict(name='x', match=['*'], run=[])])), json.dumps(dict(post_edit=[dict(name='x', match=['*'], run=['a'], timeout=900)]))):
+            (self.root / '.claude/harness.json').write_text(broken)
+            context, result = self.post(code)
+            self.assertEqual(result.returncode, 0)
+            self.assertIn('não conferiu', context)
+        self.assertEqual(self.run_hook('post-code-edit.sh', dict(tool_input='x')).returncode, 0)
+

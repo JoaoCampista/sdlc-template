@@ -3,9 +3,9 @@ id: RISK-F-SDD-TOOLING-V1
 kind: risks
 title: Riscos da evolução do template
 parent: F-SDD-TOOLING-V1
-version: 0.2.0
+version: 0.3.0
 status: in_review
-last_updated: 2026-11-12
+last_updated: 2026-12-04
 ---
 
 | ID | Sev | Risco | Mitigação | Status |
@@ -17,3 +17,6 @@ last_updated: 2026-11-12
 | R-5 | MÉDIO | Registro do harness guarda comando, segredo ou conteúdo | O registro por rodada leva decisão, alvo e motivo mascarado e cortado; o de auto-aprovação, só o nome do programa e o motivo; nunca o comando; .sdd fora do Git | mitigado; testes do registro e da auto-aprovação |
 | R-6 | MÉDIO | Estágio de desenvolvimento ligado onde há dado real | Ausente por padrão; trocar pede o humano por Edit e é negado pelo shell em desenvolvimento; a sessão anuncia o estágio | mitigado; decisão de ligar é do projeto |
 | R-7 | BAIXO | Adaptador do Codex e payload do scratchpad do revisor dependem do runtime do cliente | Tradução testada com fixtures; disparo real fica como verificação de adoção | aberto; smoke no cliente real |
+| R-8 | MÉDIO | Cobrança rebaixada a aviso deixa de ser lida e o documento de cima ou o desenho atrasam | O aviso vai ao humano no fim do turno e volta no bloco da sessão seguinte; o projeto escolhe bloquear em modes; o drift segue recusado no commit e no push | mitigado; decisão de bloquear é do projeto |
+| R-9 | MÉDIO | Comando do adaptador pós-edição roda a cada edição: custo, travamento ou efeito inesperado | Vazio por padrão; mora no enforcement, que só a sessão principal edita; teto de tempo; nunca bloqueia; só arquivo de código dentro do repositório | mitigado; testes em test_harness.py |
+| R-10 | BAIXO | Lista de escritores do ecossistema incompleta ou larga demais | Heurística declarada, como o resto do guard; ampliável em writers; o que só lê tem caso de contraposição | aberto; cresce com o uso |

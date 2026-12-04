@@ -3,7 +3,7 @@ id: F-SDD-TOOLING-V1
 kind: feature_spec
 title: Base reutilizável de templates e governança
 parent: PROD-001
-version: 0.2.0
+version: 0.3.0
 status: in_review
 risk_tier: limited
 data_classification: public
@@ -12,11 +12,12 @@ slo: { deterministic_checks: true }
 deps: []
 related_adrs: [ADR-001]
 issue: none
-last_updated: 2026-11-12
+last_updated: 2026-12-04
 spec_hash: pending
 status_history:
   - { version: 0.2.0, status: in_review, date: 2026-10-26, note: "escopo solicitado pelo mantenedor: absorver melhorias do uso real, preservando produto e stack em aberto; não é aprovação final" }
   - { version: 0.2.0, status: in_review, date: 2026-11-12, note: "pedido do mantenedor em 2026-11-12 (absorver todo o conceito do harness do projeto de origem: hooks, agentes, tudo que funciona lá): registro de cada rodada, travas de governança no Stop, papéis, estágio, time e adaptador do Codex (AC-9 a AC-16); não é aprovação final" }
+  - { version: 0.3.0, status: in_review, date: 2026-12-04, note: "pedido do mantenedor em 2026-12-04 (\"oq podemos colocar de melhorias no harness do template? faça isso com uma pr nele\"; e que o aviso de design e de arquitetura defasados siga contemplado): modos das cobranças, achado repetido, escritores do ecossistema, adaptador pós-edição e adoção (AC-17 a AC-21); não é aprovação final" }
 ---
 
 # F-SDD-TOOLING-V1 — Ferramentas do próprio template
@@ -30,6 +31,8 @@ Novos usuários recebem templates de spec e design, instruções coerentes e ver
 Shell portátil para os comandos; Python 3 (biblioteca padrão) para caminhos, JSON, inspeção conservadora de comandos e testes do tooling. Isso não escolhe a linguagem do produto. Sem instalar pacotes ou plugins automaticamente.
 
 Desde a v0.2.0: scripts/sdd/harness.py (runner, relatório, veredito, estágio, junção), scripts/sdd/sync.py (governança, papéis, infra, tasks, painel), scripts/sdd/codex.py (adaptador) e .claude/hooks/team.py (travas do Stop, marca de papel, mensagens e revisor). O que é do projeto (caminhos de cada papel, raízes de IaC, travas da junção, alvos longos) mora em .claude/harness.json, vazio até o bootstrap; o estágio em .claude/deploy-stage.json, ausente por padrão. Os papéis produto, design, arquiteto e juridico são subagentes sem ferramenta de design, nuvem ou lei fixas.
+
+Desde a v0.3.0: cada cobrança do fim do turno e a das tasks no push tem um modo em .claude/harness.json (modes); só o drift bloqueia por padrão, porque o commit e o push já o recusam, e o resto avisa o humano e reaparece na sessão seguinte. O guard Bash conhece os escritores comuns dos ecossistemas (gerador, gerenciador de pacotes, formatador que reescreve) e o projeto amplia a lista (writers). Um adaptador pós-edição (post_edit) roda o formatador ou o lint do projeto no arquivo editado, só como aviso. Nada disso escolhe a stack: as listas vêm vazias ou genéricas.
 
 ## User Stories
 - **US-1.** Como usuário do template, quero começar com produto e stack indefinidos e saber quais controles estão ativos.
@@ -54,8 +57,14 @@ Desde a v0.2.0: scripts/sdd/harness.py (runner, relatório, veredito, estágio, 
 - **AC-15.** O push que cita task de uma feature em commit de código sem mudar o tasks.md dela é recusado; os hooks Git passam pelo runner com registro. @test:scripts/tests/test_team.py
 - **AC-16.** O adaptador do Codex traduz sessão, Bash, patch e Stop para os guards canônicos, transforma pergunta em negação e recusa payload ou gramática inválidos; o instalador preserva configuração diferente. @test:scripts/tests/test_harness.py
 
+- **AC-17.** Cada cobrança do fim do turno (drift, reconciliação, governança, papéis, infra) e a das tasks no push tem um modo em .claude/harness.json, bloqueia ou avisa; sem configuração, só o drift bloqueia e as outras avisam o humano e reaparecem na sessão seguinte; modo inválido e erro interno falham fechados; o drift continua recusado no commit e no push em qualquer modo. @test:scripts/tests/test_team.py
+- **AC-18.** No modo que bloqueia, o mesmo achado bloqueia uma vez e depois só informa, mesmo em turnos diferentes; achado novo bloqueia de novo e o registro some quando o achado some. @test:scripts/tests/test_team.py
+- **AC-19.** O guard Bash trata gerador de projeto, gerenciador de pacotes que muda o manifesto e formatador que reescreve como escrita em código: sem spec ativa nega, com spec passa; o que só lê ou executa (teste, build, instalação pelo lockfile) passa; o projeto amplia a lista em .claude/harness.json. @test:scripts/tests/test_hooks.py
+- **AC-20.** O adaptador pós-edição roda os comandos do projeto no arquivo de código editado que casa com o padrão, nunca bloqueia, devolve a falha ou o estouro do teto como aviso ao agente, não roda em arquivo livre, do enforcement ou de fora do repositório, e fica inerte sem configuração. @test:scripts/tests/test_harness.py
+- **AC-21.** Um projeto configurado continua passando a suíte do tooling (a conferência da distribuição só vale com o bootstrap pendente); a marca ausente diz como iniciá-la; a sessão mostra o que cada papel tem pendente e, depois do bootstrap, o papel sem caminhos; o modelo de spec de uma página passa no lint. @test:scripts/tests/test_tooling.py
+
 ## Risks
-Ver risks.md: heurística de shell, adoção indevida de regras específicas, falsa confiança nos testes, trava que prende o turno e registro com dado sensível.
+Ver risks.md: heurística de shell, adoção indevida de regras específicas, falsa confiança nos testes, trava que prende o turno, registro com dado sensível, aviso que ninguém lê e comando do projeto rodando a cada edição.
 
 ## Out of scope
 - Modificar o projeto de origem; copiar sua identidade, features, tokens, credenciais ou infraestrutura.

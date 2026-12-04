@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 SOURCE = Path(__file__).resolve().parents[2]
+BLOCKING = {key: 'bloqueia' for key in ('drift', 'reconciliacao', 'governanca', 'papeis', 'infra', 'tasks')}
 
 
 def feature(identifier='F-EXAMPLE-V1', status='in_review'):
@@ -43,7 +44,7 @@ class RepoCase(unittest.TestCase):
         shutil.copy(SOURCE / 'scripts/setup.sh', self.root / 'scripts/setup.sh')
         shutil.copy(SOURCE / 'scripts/doctor.sh', self.root / 'scripts/doctor.sh')
         shutil.copy(SOURCE / '.claude/settings.json', self.root / '.claude/settings.json')
-        (self.root / '.claude/harness.json').write_text('{}\n')
+        (self.root / '.claude/harness.json').write_text(json.dumps(dict(modes=BLOCKING)) + '\n')
         (self.root / '.gitignore').write_text('.sdd/\n__pycache__/\n')
         (self.root / '.specs/features/F-EXAMPLE-V1').mkdir(parents=True)
         (self.root / '.specs/features/F-EXAMPLE-V1/spec.md').write_text(feature())
@@ -93,6 +94,8 @@ class RepoCase(unittest.TestCase):
         (self.root / '.claude/deploy-stage.json').write_text(json.dumps(dict(stage=value)))
 
     def harness_config(self, **data):
+        """Fixtures prove the blocking mode unless the test names the modes; the distributed default is tested apart."""
+        data.setdefault('modes', BLOCKING)
         (self.root / '.claude/harness.json').write_text(json.dumps(data))
 
     def log_rows(self):

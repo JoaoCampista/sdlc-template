@@ -110,3 +110,15 @@ A leitura das skills de design e desenvolvimento e das regras por camada também
 - **Previews determinísticos por estado:** dados fictícios e estado injetado evitam que a imagem dependa de rede ou tarefa assíncrona. O padrão entra no guia de design, sem copiar a implementação Swift.
 
 O roteiro reutilizável está em templates/stack-adapter.md e a revisão visual em .claude/skills/design-review/SKILL.md.
+
+## Terceira leitura (2026-12-04): o que o uso mediu depois
+
+O projeto de origem mediu o harness e mudou de modo de trabalhar em 2026-11-29. O que virou regra geral aqui:
+
+- **O fim do turno avisa; o commit e o push recusam.** Lá, a mesma cobrança chegou a bloquear de 4 a 7 vezes em cerca de 25 minutos. As cobranças viraram aviso e a recusa ficou onde o erro custa pouco para barrar. Aqui é configuração (modes), com o drift ainda bloqueando uma vez. Limite: aviso que ninguém lê é dívida; por isso ele vai ao humano e volta na sessão seguinte.
+- **O mesmo achado fala uma vez.** Bloquear de novo a cada turno o que só o humano destrava não traz notícia.
+- **O gerenciador de pacotes também escreve.** Gerador de projeto e formatador que reescreve passavam pelo guard sem spec. A lista é heurística e do ecossistema, não de uma stack.
+- **Formatador a cada edição: só aviso.** Lá, em milhares de rodadas, ele não interveio; a formatação que conta é a da entrada. O adaptador existe para o erro de lint chegar cedo ao agente, não para barrar.
+- **Spec de uma página e fatias pequenas.** A feature que cabe numa tela não precisa de cinco arquivos.
+
+Não veio: a porta de entrada com teto, as camadas de teste e a noite. São fluxo de um time com várias mãos e dependem dos comandos da stack; o `make junction-check` é o ponto de partida.

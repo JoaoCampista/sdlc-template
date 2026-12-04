@@ -195,9 +195,13 @@ def prepush():
         seen.add(local_oid)
         validate_tree(local_oid)
         # Code that cites a task goes up with that feature's tasks.md (Regra 12.8). A new ref: commits no remote has.
+        import harness
         import sync
         if sync.task_sync('--novos' if set(remote_oid) == {'0'} else remote_oid, local_oid):
-            raise ValueError('pre-push: o status das tasks não acompanha o código que sobe')
+            # An unreadable configuration raises here: the push is refused, never let through by omission.
+            if harness.config()['modes']['tasks'] == 'bloqueia':
+                raise ValueError('pre-push: o status das tasks não acompanha o código que sobe')
+            print('pre-push (aviso): o status das tasks não acompanha o código que sobe; atualize o tasks.md no próximo commit.', file=sys.stderr)
 
 
 def install_hooks():
@@ -300,7 +304,7 @@ def session_records():
     """Upper documents, applied IaC, the last day of the harness and live counts (never fixed in a document)."""
     import harness
     import sync
-    for line in sync.governance_report() + sync.infra_report():
+    for line in sync.governance_report() + sync.role_report() + sync.infra_report():
         print(line)
     summary = harness.build_report(24)
     if summary['rodadas']:
@@ -317,12 +321,13 @@ def session_records():
 def stop(payload):
     if not isinstance(payload.get('stop_hook_active', False), bool):
         raise ValueError('stop_hook_active deve ser booleano')
+    import harness
     problems = []
     try:
         if json.loads((ROOT / '.specs/index.json').read_text()) != catalog():
-            problems.append('DRIFT: rode make sdd, confira e versione as specs e o índice juntos.')
+            problems.append(('drift', 'DRIFT: rode make sdd, confira e versione as specs e o índice juntos.'))
     except (ValueError, OSError) as exc:
-        problems.append('DRIFT: ' + str(exc))
+        problems.append(('drift', 'DRIFT: ' + str(exc)))
     # Count the most recent uninterrupted run of commits without a spec change.
     history = git('log', '--since=1 hour ago', '--format=%H').decode().splitlines() if has_head() else []
     count = 0
@@ -332,13 +337,8 @@ def stop(payload):
             break
         count += 1
     if count >= 3:
-        problems.append(f'GATILHO 12.1: {count} commits consecutivos sem specs na última hora; reconcilie antes de encerrar.')
-    if problems and not payload.get('stop_hook_active', False):
-        print(json.dumps(dict(decision='block', reason=' '.join(problems))))
-    else:
-        if problems:
-            print('Stop já avisado: ' + ' '.join(problems), file=sys.stderr)
-        print('{}')
+        problems.append(('reconciliacao', f'GATILHO 12.1: {count} commits consecutivos sem specs na última hora; reconcilie antes de encerrar.'))
+    harness.stop_answer(payload, problems, ('drift', 'reconciliacao'))
 
 
 def has_head():
