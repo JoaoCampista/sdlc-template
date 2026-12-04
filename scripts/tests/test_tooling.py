@@ -180,3 +180,50 @@ class Tooling(RepoCase):
         spec.write_text(feature(status='bogus'))
         self.assertNotEqual(self.run_script('scripts/sdd/spec-index.sh', ok=False).returncode, 0)
         self.assertEqual(original, (self.root / '.specs/index.json').read_bytes())
+
+    def test_one_page_spec_template_and_configured_project(self):
+        """AC-21: the one-page model passes the lint; setup before the first commit says how to start the marks."""
+        import re
+        template = (SOURCE / '.specs/features/_TEMPLATE/spec-1pagina.md').read_text()
+        self.assertLessEqual(len(template.splitlines()), 60)
+        filled = re.sub(r'<[^>]+>', 'example', template.replace('F-<DOMINIO>-V1', 'F-ONEPAGE-V1').replace('<YYYY-MM-DD>', '2026-12-04'))
+        target = self.root / '.specs/features/F-ONEPAGE-V1/spec.md'
+        target.parent.mkdir()
+        target.write_text(filled.replace('status: draft', 'status: in_review'))
+        self.run_script('scripts/sdd/spec-lint.sh', str(target))
+        target.write_text(filled.replace('@test:example', ''))
+        self.assertIn('sem @test', self.run_script('scripts/sdd/spec-lint.sh', str(target), ok=False).stderr)
+        target.write_text(filled)
+        self.run_script('scripts/sdd/spec-index.sh')
+        setup = self.run_cmd(['bash', 'scripts/setup.sh'])
+        self.assertIn('depois do primeiro commit', setup.stdout)
+        self.assertFalse((self.root / '.sdd/governance-head').exists())
+        self.assertNotIn('INFRA ILEGÍVEL', self.hook('session-start.sh', {}).stdout)
+        self.baseline()
+        self.assertNotIn('depois do primeiro commit', self.run_cmd(['bash', 'scripts/setup.sh']).stdout)
+        self.assertTrue((self.root / '.sdd/governance-head').exists())
+
+    def test_suite_stays_green_in_a_configured_project(self):
+        """AC-21: after the bootstrap and with the project's own configuration, the distribution checks step aside."""
+        copy = self.root.parent / 'adopted'
+        for folder in ('scripts', '.claude', '.specs'):
+            shutil.copytree(SOURCE / folder, copy / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        product = copy / '.specs/product/product-spec.md'
+        product.write_text(product.read_text().replace('bootstrap: pending', 'bootstrap: complete').replace('Produto a definir', 'Loja'))
+        (copy / '.claude/deploy-stage.json').write_text('{"stage": "desenvolvimento"}')
+        (copy / '.claude/harness.json').write_text(json.dumps(dict(
+            roles=dict(design=dict(paths=['apps/web/src']), arquiteto=dict(paths=['apps/api'])), infra_roots=[dict(name='cloud', dir='infra')],
+            fences=[dict(name='tipos', run=['npx', 'tsc', '-p', 'apps/web'], paths=['apps/web'])], modes=dict(papeis='bloqueia'),
+            writers=[['make', 'scaffold']], post_edit=[dict(name='formato', match=['*.ts'], run=['npx', 'prettier', '--write', '{file}'])])))
+        env = {key: value for key, value in self.env.items() if key != 'CLAUDE_PROJECT_DIR'}
+        for name in ('test_harness.Harness.test_distributed_configuration_is_inert_and_valid', 'test_hooks.Hooks.test_bootstrap_and_templates_are_product_independent'):
+            result = self.run_cmd(['python3', '-m', 'unittest', name], cwd=copy / 'scripts/tests', env=env, ok=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        # The same two tests still protect the distributed template: a product path shipped by mistake fails them.
+        pristine = self.root.parent / 'pristine'
+        for folder in ('scripts', '.claude', '.specs'):
+            shutil.copytree(SOURCE / folder, pristine / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        (pristine / '.claude/harness.json').write_text(json.dumps(dict(roles=dict(design=dict(paths=['apps/web/src'])), infra_roots=[], fences=[])))
+        result = self.run_cmd(['python3', '-m', 'unittest', 'test_harness.Harness.test_distributed_configuration_is_inert_and_valid'], cwd=pristine / 'scripts/tests', env=env, ok=False)
+        self.assertNotEqual(result.returncode, 0)
+

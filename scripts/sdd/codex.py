@@ -109,14 +109,20 @@ def hook(event):
     if event == 'Stop':
         if not isinstance(payload.get('stop_hook_active'), bool):
             raise Refused('stop_hook_active inválido')
-        reasons = []
+        reasons, warnings = [], []
         for name in STOP_HOOKS:
             answer = json.loads(canonical(name, payload))
-            if answer != {}:
-                if not isinstance(answer, dict) or answer.get('decision') != 'block' or not isinstance(answer.get('reason'), str) or not answer['reason']:
-                    raise Refused('resposta Stop inválida')
-                reasons.append(answer['reason'])
-        print(json.dumps(dict(decision='block', reason=' '.join(reasons)), ensure_ascii=False) if reasons else '{}')
+            if answer == {}:
+                continue
+            # A warning (systemMessage) does not block: it is passed on, never refused and never dropped.
+            if isinstance(answer, dict) and set(answer) == {'systemMessage'} and isinstance(answer['systemMessage'], str) and answer['systemMessage']:
+                warnings.append(answer['systemMessage'])
+                continue
+            if not isinstance(answer, dict) or answer.get('decision') != 'block' or not isinstance(answer.get('reason'), str) or not answer['reason']:
+                raise Refused('resposta Stop inválida')
+            reasons.append(answer['reason'])
+        result = dict(decision='block', reason=' '.join(reasons + warnings)) if reasons else (dict(systemMessage=' '.join(warnings)) if warnings else {})
+        print(json.dumps(result, ensure_ascii=False))
         return
     tool_input = payload.get('tool_input')
     if not isinstance(payload.get('tool_name'), str) or not isinstance(tool_input, dict) or not isinstance(tool_input.get('command'), str) or not tool_input['command']:

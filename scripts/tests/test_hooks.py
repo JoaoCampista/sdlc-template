@@ -100,8 +100,8 @@ class Hooks(RepoCase):
     def test_settings_wiring_and_no_product_configuration(self):
         """AC-8: every event executes the expected script; no copied product permissions."""
         settings = json.loads((SOURCE / '.claude/settings.json').read_text())
-        expected = {'SessionStart': ['session-start.sh'], 'PreToolUse': ['pre-edit-guard.sh', 'reviewer-guard.sh', 'bash-guard.sh', 'role-mark.sh', 'subagent-message-guard.sh'],
-                    'PostToolUse': ['post-spec-edit.sh', 'role-mark.sh'], 'Stop': ['stop-check.sh', 'governance-check.sh', 'role-check.sh', 'infra-check.sh']}
+        expected = {'SessionStart': ['session-start.sh'], 'UserPromptSubmit': ['prompt-reminder.sh'], 'PreToolUse': ['pre-edit-guard.sh', 'reviewer-guard.sh', 'bash-guard.sh', 'role-mark.sh', 'subagent-message-guard.sh'],
+                    'PostToolUse': ['post-spec-edit.sh', 'post-code-edit.sh', 'role-mark.sh'], 'Stop': ['stop-check.sh', 'governance-check.sh', 'role-check.sh', 'infra-check.sh']}
         for event, names in expected.items():
             commands = [hook['command'] for group in settings['hooks'][event] for hook in group['hooks']]
             self.assertEqual(len(commands), len(names))
@@ -140,7 +140,8 @@ class Hooks(RepoCase):
     def test_bootstrap_and_templates_are_product_independent(self):
         """AC-8: product/stack open, private paths and origin design not distributed."""
         product = (SOURCE / '.specs/product/product-spec.md').read_text()
-        self.assertIn('bootstrap: pending', product)
+        if 'bootstrap: pending' not in product.split('---')[1]:
+            self.skipTest('projeto com bootstrap concluído: a conferência da distribuição é do template (AC-21)')
         self.assertIn('Produto a definir', product)
         constitution = (SOURCE / '.specs/constitution/constitution.md').read_text()
         self.assertIn('a definir no bootstrap', constitution)
@@ -151,3 +152,54 @@ class Hooks(RepoCase):
                     self.assertNotIn('/Users/', content, str(path))
                     self.assertNotIn('SPECTROLITE_', content, str(path))
                     self.assertNotIn('figma.com/design/', content, str(path))
+
+    def test_ecosystem_writers_need_a_spec_and_readers_pass(self):
+        """AC-19: a generator, a manifest change or a rewriting formatter is a code write; reading and running is not."""
+        writers = ['npm create vite@latest web', 'npm install react', 'npm pkg set name=x', 'pnpm add zod', 'yarn add zod', 'bun add zod',
+                   'npx prettier --write .', 'npx eslint --fix src', 'npx create-next-app web', 'pnpm dlx degit a b', 'npm exec -- prettier --write a.ts',
+                   'prettier --write a.ts', 'black src', 'ruff check --fix', 'ruff format', 'cargo add serde', 'go mod tidy', 'dotnet new webapi',
+                   'tsc --init', 'cd web && npm install react', 'echo ok; npx eslint --fix src',
+                   # monorepo forms (a global option with a value before the subcommand) and scoped packages
+                   'npm --prefix web install react', 'npm -w web i react', 'pnpm --filter web add zod', 'pnpm -C web add zod', 'yarn workspace web add zod',
+                   'yarn --cwd web add zod', 'npx @biomejs/biome format --write .', 'npx @nestjs/cli new api', 'corepack pnpm add zod', 'npm audit fix',
+                   'bash -c "npm install react"']
+        readers = ['npm test', 'npm run build', 'npm ci', 'npm install', 'pnpm install --frozen-lockfile', 'npx vitest run', 'npx prettier --check .',
+                   'npx eslint src', 'black --check src', 'ruff check', 'ruff format --check', 'cargo build', 'go test ./...', 'go mod download', 'tsc -p .',
+                   'npm --prefix web test', 'npm run build -w web', 'npm audit', 'npm view react', 'isort --check-only .', 'npm install react --dry-run',
+                   'git commit -m "npm install react"', 'echo "prettier --write"']
+        for command in writers:
+            result = self.bash(command)
+            self.assertEqual(self.action(result), 'deny', command)
+            self.assertIn('escreve arquivos do projeto', result.stdout, command)
+        for command in readers:
+            self.assertIsNone(self.action(self.bash(command)), command)
+        self.activate()
+        for command in writers[:-1]:  # with the spec active the write is the agent's work (bash -c stays an ask of its own)
+            self.assertIsNone(self.action(self.bash(command)), command)
+        # The project names its own writers; an unreadable configuration does not turn the built-in list off.
+        (self.root / '.sdd/active-spec').write_text('')
+        self.assertIsNone(self.action(self.bash('make scaffold')))
+        (self.root / '.claude/harness.json').write_text(json.dumps(dict(writers=[['make', 'scaffold']])))
+        self.assertEqual(self.action(self.bash('make scaffold')), 'deny')
+        self.assertIsNone(self.action(self.bash('make test > .sdd/t.log')))
+        (self.root / '.claude/harness.json').write_text('{broken')
+        self.assertEqual(self.action(self.bash('npm install react')), 'deny')
+        # Outside the repository it is not this project's code: judged like a shell write in the same place.
+        outside = self.root.parent / 'elsewhere'; outside.mkdir()
+        self.assertIsNone(self.action(self.hook('bash-guard.sh', dict(tool_name='Bash', cwd=str(outside), tool_input=dict(command='npm install react')))))
+        self.assertIsNone(self.action(self.bash(f'cd "{outside}" && npm install react')))
+
+    def test_monitor_runs_through_the_bash_guard(self):
+        """AC-19: a command given to the Monitor tool is read by the same guard."""
+        settings = json.loads((SOURCE / '.claude/settings.json').read_text())
+        matcher = settings['hooks']['PreToolUse'][1]['matcher']
+        for tool in ('Bash', 'Monitor'): self.assertTrue(re.fullmatch(matcher, tool), tool)
+        self.assertFalse(re.fullmatch(matcher, 'BashOutput'))
+        result = self.hook('bash-guard.sh', dict(tool_name='Monitor', cwd=str(self.root), tool_input=dict(command='touch src/a.py')))
+        self.assertEqual(self.action(result), 'deny')
+        # A Monitor that only watches a socket runs no shell; with neither a command nor a socket it fails closed.
+        socket = self.hook('bash-guard.sh', dict(tool_name='Monitor', cwd=str(self.root), tool_input=dict(ws=dict(url='wss://example.invalid'))))
+        self.assertEqual(json.loads(socket.stdout), {})
+        self.assertEqual(self.hook('bash-guard.sh', dict(tool_name='Monitor', cwd=str(self.root), tool_input={}), ok=False).returncode, 2)
+        self.assertEqual(self.hook('bash-guard.sh', dict(tool_name='Bash', cwd=str(self.root), tool_input=dict(ws={})), ok=False).returncode, 2)
+

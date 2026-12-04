@@ -19,7 +19,11 @@ from sdd import ROOT  # noqa: E402
 HOOKS = ROOT / '.claude/hooks'
 STATE = ROOT / '.sdd'
 AUTO_LOG = STATE / 'auto-aprovado.log'
-DEFAULTS = dict(roles={}, infra_roots=[], fences=[], long_runs=['check', 'test', 'test-integration', 'test-mutations'])
+# Each end-of-turn check and the task check of the push either blocks or warns. Only the drift blocks by default: the
+# commit and the push refuse it anyway. The others cost a turn each time and are shown to the human instead.
+MODES = dict(drift='bloqueia', reconciliacao='avisa', governanca='avisa', papeis='avisa', infra='avisa', tasks='avisa')
+DEFAULTS = dict(roles={}, infra_roots=[], fences=[], long_runs=['check', 'test', 'test-integration', 'test-mutations'],
+                modes=MODES, writers=[], post_edit=[])
 INTERVENTIONS = ('deny', 'ask', 'block', 'rc2', 'recusa', 'falha', 'aponta')
 
 
@@ -52,7 +56,78 @@ def config():
             raise ValueError('harness.json: cada trava exige name, run (lista) e paths (lista)')
     if not isinstance(merged['long_runs'], list) or not all(isinstance(item, str) for item in merged['long_runs']):
         raise ValueError('harness.json: long_runs deve ser lista de textos')
+    modes = merged['modes']
+    if not isinstance(modes, dict) or any(key not in MODES or value not in ('bloqueia', 'avisa') for key, value in modes.items()):
+        raise ValueError(f"harness.json: modes aceita {', '.join(MODES)} com o valor bloqueia ou avisa")
+    merged['modes'] = dict(MODES, **modes)
+    texts = lambda value: isinstance(value, list) and bool(value) and all(isinstance(item, str) and item for item in value)
+    if not isinstance(merged['writers'], list) or not all(texts(item) for item in merged['writers']):
+        raise ValueError('harness.json: writers deve ser lista de comandos, cada um uma lista de textos (programa e subcomando)')
+    if not isinstance(merged['post_edit'], list) or not all(isinstance(item, dict) for item in merged['post_edit']):
+        raise ValueError('harness.json: post_edit deve ser lista de objetos')
+    for item in merged['post_edit']:
+        limit = item.get('timeout', 30)
+        if (not isinstance(item.get('name'), str) or not item['name'] or not texts(item.get('match')) or not texts(item.get('run'))
+                or isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 120):
+            raise ValueError('harness.json: cada post_edit exige name, match (lista de padrões), run (lista) e timeout de 1 a 120 s')
     return merged
+
+
+def stop_answer(payload, problems, keys):
+    """The single answer of a Stop hook: exactly one JSON object on stdout, diagnostics on stderr.
+
+    problems: (key, text) pairs; keys: every key the calling hook answers for (it clears only its own records). A key
+    is a mode of harness.json; one that is not a mode (what could not be checked) always blocks.
+    A blocking problem blocks once: the same text only informs afterwards, also in a later turn, until it changes (a
+    new finding blocks again). A warning never blocks and is never silenced: it goes to the human as a systemMessage
+    at every stop while the finding lasts, and to the agent at every prompt and session start (sync.pending).
+    A configuration that cannot be read counts every problem as blocking.
+    """
+    active = payload.get('stop_hook_active', False)
+    if not isinstance(active, bool):
+        raise ValueError('stop_hook_active deve ser booleano')
+    try:
+        modes = config()['modes']
+    except (ValueError, OSError):
+        modes = {}
+    grouped = {}
+    for key, text in problems:
+        grouped.setdefault(key, []).append(text)
+    block, warn, informed = [], [], []
+    for key, texts in grouped.items():
+        text = ' '.join(texts)
+        if modes.get(key, 'bloqueia') != 'bloqueia':
+            warn.append(text)
+            continue
+        seen = STATE / 'stop-seen' / key
+        try:
+            repeated = seen.read_text() == text
+        except OSError:
+            repeated = False
+        if repeated or active:
+            informed.append(text)
+            continue
+        block.append(text)
+        try:
+            seen.parent.mkdir(parents=True, exist_ok=True)
+            seen.write_text(text)
+        except OSError:
+            print(f'Stop: não gravei .sdd/stop-seen/{key}; o mesmo achado bloqueia de novo na próxima parada', file=sys.stderr)
+    for key in keys:
+        if key not in grouped or modes.get(key, 'bloqueia') != 'bloqueia':
+            try:
+                (STATE / 'stop-seen' / key).unlink()  # gone, or only a warning now: a blocking finding speaks again
+            except OSError:
+                pass
+    if informed:
+        print('Stop (já avisado): ' + ' '.join(informed), file=sys.stderr)
+    if block:
+        print(json.dumps(dict(decision='block', reason=' '.join(block + warn)), ensure_ascii=False))
+    elif warn:
+        print('Stop (aviso): ' + ' '.join(warn), file=sys.stderr)
+        print(json.dumps(dict(systemMessage='SDD, pendente (aviso, não bloqueia): ' + ' '.join(warn)), ensure_ascii=False))
+    else:
+        print('{}')
 
 
 def stage():
@@ -128,6 +203,8 @@ def record(name, data, out, err, code, elapsed, auto):
         verdict = permission
     elif answer.get('decision') == 'block':
         verdict = 'block'
+    elif isinstance(answer.get('systemMessage'), str) and event == 'Stop':
+        verdict = 'avisa'  # a pending finding shown to the human without holding the turn
     elif code == 2:
         verdict = 'rc2'
     elif code != 0:
@@ -140,11 +217,11 @@ def record(name, data, out, err, code, elapsed, auto):
         verdict = 'informa'
     else:
         verdict = 'passa'
-    reason = specific.get('permissionDecisionReason') or answer.get('reason') or context
+    reason = specific.get('permissionDecisionReason') or answer.get('reason') or answer.get('systemMessage') or context
     if not reason and (code != 0 or event == 'Stop'):
         reason = next((line for line in err.splitlines() if line.strip()), None)
     notes = len(re.findall(r'AVISO \[[A-Za-z0-9]+\]|: R[0-9]+ ', out + '\n' + err))
-    notes += len(re.findall(r'(?m)^- (?:ATENÇÃO|SETUP PENDENTE|BOOTSTRAP|ÁRVORE FORA|PENDENTE|Governança|Infra)', out))
+    notes += len(re.findall(r'(?m)^- (?:ATENÇÃO|SETUP PENDENTE|BOOTSTRAP|ÁRVORE FORA|PENDENTE|Governança|Infra|Desenho atrasado|Papéis sem caminhos|Pendente)', out))
     log(dict(ts=stamp(), sessao=payload.get('session_id'), quem=os.environ.get('HARNESS_QUEM') or payload.get('agent_type') or 'principal',
              hook=name[:-3], evento=event, ferramenta=payload.get('tool_name'), alvo=target, decisao=verdict,
              motivo=mask(reason) if isinstance(reason, str) else None, apontamentos=notes, rc=code, ms=elapsed))

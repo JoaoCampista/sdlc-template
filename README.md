@@ -27,7 +27,7 @@ Para criar um produto, descreva o caso. O fluxo define produto → stack por ADR
 | .specs/adr/ e constitution/ | Decisões e invariantes; stack continua em aberto |
 | .specs/design-system/ | Convenções de engenharia com enforcement; não é biblioteca visual pronta |
 | .specs/postmortems/ | Aprendizados com evidência, spec gap e pendências |
-| .claude/hooks/ | Runner com registro de cada rodada, sessão, guards de edição e Bash, pós-edição, travas do Stop (drift, governança, papéis, infra) e guards de subagente |
+| .claude/hooks/ | Runner com registro de cada rodada, sessão, guards de edição e Bash, pós-edição, cobranças do Stop (drift, governança, papéis, infra; bloqueia ou avisa), adaptador pós-edição e guards de subagente |
 | .claude/harness.json | O que é do projeto: caminhos de cada papel, raízes de IaC, travas da junção (vazio até o esqueleto) |
 | .claude/rules/, skills/, agents/ | Regras por caminho, comandos de trabalho, os papéis (produto, design, arquiteto, juridico) e o revisor somente leitura |
 | scripts/sdd/ | Índice determinístico, lint, drift, Git hooks que conferem stage/revisão enviada e tasks, relatório do harness, veredito do check, adaptador do Codex |

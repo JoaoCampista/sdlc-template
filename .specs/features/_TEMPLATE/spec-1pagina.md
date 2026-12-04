@@ -1,0 +1,56 @@
+---
+id: F-<DOMINIO>-V1
+kind: feature_spec
+title: <Título>
+parent: PROD-001
+version: 0.1.0
+status: draft
+risk_tier: limited
+owners: [<time>]
+deps: []
+related_adrs: []
+last_updated: <YYYY-MM-DD>
+spec_hash: pending
+status_history:
+  - { version: 0.1.0, status: draft, date: <YYYY-MM-DD>, note: "criação" }
+---
+
+# F-<DOMINIO>-V1 — <Título>
+
+> O modelo de uma página, para a feature que cabe numa tela. Se não couber, a feature é grande demais para uma spec
+> só, ou há história onde deveria haver regra: use o modelo completo (spec.md, plan.md, tasks.md, risks.md).
+> O plano e os riscos ficam nesta página; o tasks.md continua, com uma linha por fatia, e o design.md quando há tela.
+
+## WHAT/HOW
+### WHAT
+<três linhas: o que a pessoa passa a ver ou a conseguir fazer>
+### HOW
+<só o que não é óbvio: o contrato novo, a decisão que alguém erraria, o que fica de fora de propósito; "sem ADR" quando segue padrão já decidido>
+
+## Fatias
+Cada fatia cabe em poucas horas, entra sozinha e deixa o sistema funcionando. A primeira é o caminho mais curto que
+alguém consegue ver.
+
+| Fatia | O que se vê | ACs |
+|---|---|---|
+| 1 | <o caminho mais curto> | AC-1 |
+| 2 | <erro e limite> | AC-2 |
+
+## User Stories
+- **US-1.** Como <papel>, quero <ação>, para <valor>.
+
+## Acceptance Criteria
+- **AC-1.** <o efeito observável, não a forma: o estado, a resposta, a decisão> @test:<path do teste na convenção da stack>
+- **AC-2.** <erro/limite> @test:<path do teste na convenção da stack>
+
+## Risks
+<um a três, numa linha cada, com a mitigação>
+
+## Out of scope
+- <explícito>
+
+## NFRs
+Herdados da Constitution §3. Overrides: <nenhum | ADR-NNN>.
+
+## NEEDS_CLARIFICATION
+- nenhum

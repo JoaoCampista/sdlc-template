@@ -277,3 +277,129 @@ class Team(RepoCase):
         out = self.run_script('scripts/sdd/painel.sh').stdout
         self.assertIn('F-EXAMPLE-V1 (in_review v0.1.0): blocked 1 · NEEDS abertas: 0', out)
         self.assertIn('bloqueada T-001', out)
+
+    def test_modes_decide_what_blocks_and_what_only_warns(self):
+        """AC-17: unset, only the drift blocks; the rest reaches the human as a warning; unreadable never warns."""
+        self.baseline()
+        (self.root / '.claude/harness.json').write_text('{}')  # the distributed default
+        self.spec.write_text(feature(status='approved'))
+        self.save()  # a status changed without the product-spec: an upper document is late
+        (self.root / 'infra/cloud').mkdir(parents=True)
+        (self.root / 'infra/cloud/main.tf').write_text('resource "x" "y" {}\n')
+        self.commit('feat: iac', 'infra')
+        (self.root / '.claude/harness.json').write_text(json.dumps(dict(
+            roles=dict(design=dict(paths=['infra/'])), infra_roots=[dict(name='cloud', dir='infra/cloud')])))
+        for script, text in (('governance-check.sh', 'GOVERNANÇA SEM REGISTRO'), ('role-check.sh', 'DESIGN SEM REGISTRO'), ('infra-check.sh', 'SEM APPLY')):
+            result = self.hook(script, dict(stop_hook_active=False))
+            answer = json.loads(result.stdout)
+            self.assertNotIn('decision', answer, script)
+            self.assertIn(text, answer['systemMessage'], script)
+            # A warning is never silenced: it speaks at every stop while the finding lasts, without ever blocking.
+            for active in (False, True):
+                again = json.loads(self.hook(script, dict(stop_hook_active=active)).stdout)
+                self.assertNotIn('decision', again, script)
+                self.assertIn(text, again.get('systemMessage', ''), script)
+        # The agent is reminded too: at the session start and with every prompt, not only at the end of the turn.
+        session = self.hook('session-start.sh', {}).stdout
+        reminder = json.loads(self.hook('prompt-reminder.sh', dict(hook_event_name='UserPromptSubmit', prompt='x')).stdout).get('hookSpecificOutput', {})
+        self.assertEqual(reminder.get('hookEventName'), 'UserPromptSubmit')
+        self.assertIn('Desenho atrasado: DESIGN SEM REGISTRO', session)
+        self.assertIn('Infra commitada sem apply', session)
+        self.assertIn('Pendente: Governança sem marca', session)
+        for text in ('Governança sem marca', 'DESIGN SEM REGISTRO', 'infra/cloud sem registro de apply'):
+            self.assertIn(text, reminder.get('additionalContext', ''), text)
+        # With the mark in place, a late upper document is named to the agent as well.
+        (self.root / '.sdd/governance-head').write_text(self.git('rev-list', '--max-parents=0', 'HEAD').stdout.strip() + '\n')
+        self.assertIn('Documentos de cima atrasados', self.hook('session-start.sh', {}).stdout)
+        self.assertIn('Documentos de cima atrasados', self.hook('prompt-reminder.sh', dict(hook_event_name='UserPromptSubmit')).stdout)
+        # A mark outside the history leaves the check blind: it blocks even in the warning mode.
+        (self.root / '.sdd/governance-head').write_text('1' * 40 + '\n')
+        self.assertIn('REGISTRO INVÁLIDO', self.stop('governance-check.sh')[0])
+        (self.root / '.sdd/governance-head').unlink()
+        # The reconciliation trigger warns; the drift still blocks, whatever else is pending.
+        for i in range(3):
+            (self.root / 'tests/example.py').write_text(f'# {i}\n')
+            self.commit('test: iteration', 'tests')
+        self.assertIn('GATILHO 12.1', json.loads(self.hook('stop-check.sh', {}).stdout)['systemMessage'])
+        self.assertIn('commits seguidos sem specs', self.hook('session-start.sh', {}).stdout)
+        self.assertIn('commits seguidos sem specs', self.hook('prompt-reminder.sh', {}).stdout)
+        (self.root / '.specs/index.json').write_text('{}')
+        self.assertEqual(json.loads(self.hook('stop-check.sh', {}).stdout)['decision'], 'block')
+        self.run_script('scripts/sdd/spec-index.sh')
+        # One mode named: only that check blocks. An invalid mode or value blocks every check (fails closed).
+        (self.root / '.claude/harness.json').write_text(json.dumps(dict(modes=dict(papeis='bloqueia'), roles=dict(design=dict(paths=['infra/'])))))
+        (self.root / 'infra/cloud/main.tf').write_text('resource "x" "z" {}\n')
+        self.commit('feat: iac 2', 'infra')
+        self.assertIn('DESIGN SEM REGISTRO', self.stop('role-check.sh')[0])
+        for broken in (dict(modes=dict(papeis='talvez')), dict(modes=dict(outro='avisa')), dict(modes='avisa')):
+            (self.root / '.claude/harness.json').write_text(json.dumps(broken))
+            for path in (self.root / '.sdd/stop-seen').glob('*'): path.unlink()
+            self.assertIn('NÃO CONFER', self.stop('role-check.sh')[0], broken)
+            self.assertIn('não conferido', self.hook('prompt-reminder.sh', {}).stdout)  # the reminder never fails the prompt
+            self.assertNotEqual(self.run_cmd(['python3', 'scripts/sdd/harness.py', 'junction-check', 'HEAD'], ok=False).returncode, 0)
+        # In the warning mode, what could not be checked still blocks: a warning is for a finding, never for blindness.
+        (self.root / '.claude/harness.json').write_text('{}')
+        for path in (self.root / '.sdd/stop-seen').glob('*'): path.unlink()
+        (self.root / '.git/HEAD').write_text('garbage\n')
+        for script in ('governance-check.sh', 'role-check.sh', 'infra-check.sh'):
+            self.assertIn('NÃO CONFER', self.stop(script)[0], script)
+        # A configuration that cannot even be opened: still one JSON answer, and the second stop in a row is not held.
+        (self.root / '.claude/harness.json').unlink(); (self.root / '.claude/harness.json').mkdir()
+        self.assertEqual(json.loads(self.hook('stop-check.sh', dict(stop_hook_active=True)).stdout), {})
+        self.assertEqual(self.hook('prompt-reminder.sh', {}).returncode, 0)
+
+    def test_task_mode_warns_or_refuses_the_push(self):
+        """AC-17: the task check of the push follows its mode; the drift is refused in any mode."""
+        self.baseline()
+        base = self.git('rev-parse', 'HEAD').stdout.strip()
+        (self.root / 'tests/example.py').write_text('# one\n')
+        code = self.commit('feat(app): works (F-EXAMPLE-V1 AC-1, T-001)', 'tests')
+        line = f'refs/heads/main {code} refs/heads/main {base}\n'
+        (self.root / '.claude/harness.json').write_text('{}')
+        result = self.run_script('scripts/sdd/git-pre-push.sh', data=line)
+        self.assertIn('pre-push (aviso)', result.stderr)
+        self.harness_config()
+        self.assertNotEqual(self.run_script('scripts/sdd/git-pre-push.sh', data=line, ok=False).returncode, 0)
+        (self.root / '.claude/harness.json').write_text('{broken')
+        self.assertNotEqual(self.run_script('scripts/sdd/git-pre-push.sh', data=line, ok=False).returncode, 0)
+        (self.root / '.claude/harness.json').write_text('{}')
+        self.spec.write_text(self.spec.read_text() + '\nchanged without the index\n')
+        drifted = self.commit('docs: drift', '.specs')
+        self.assertNotEqual(self.run_script('scripts/sdd/git-pre-push.sh', data=f'refs/heads/main {drifted} refs/heads/main {code}\n', ok=False).returncode, 0)
+
+    def test_same_finding_blocks_once_across_turns(self):
+        """AC-18: a blocking finding blocks once, also in a later turn; a new one blocks again; gone, it is forgotten."""
+        self.baseline()
+        self.harness_config(roles=dict(arquiteto=dict(paths=['infra/'])))
+        first, _ = self.stop('role-check.sh')
+        self.assertIn('ARQUITETO SEM REGISTRO', first)
+        self.assertIn('make setup inicia a marca', first)
+        self.assertEqual(json.loads(self.hook('prompt-reminder.sh', dict(agent_type='design')).stdout), {})  # only the main session
+        reason, result = self.stop('role-check.sh')  # a new turn (stop_hook_active false), the same finding
+        self.assertEqual(reason, '')
+        self.assertIn('já avisado', result.stderr)
+        self.agent('PreToolUse', 'arquiteto'); self.agent('PostToolUse', 'arquiteto')
+        self.assertEqual(self.stop('role-check.sh')[0], '')
+        self.assertFalse((self.root / '.sdd/stop-seen/papeis').exists())
+        (self.root / 'infra').mkdir(); (self.root / 'infra/a.yml').write_text('a\n')
+        self.commit('feat: infra', 'infra')
+        self.assertIn('MUDOU sem o arquiteto: 1 arquivo(s)', self.stop('role-check.sh')[0])
+        self.assertEqual(self.stop('role-check.sh')[0], '')
+        (self.root / 'infra/b.yml').write_text('b\n')
+        self.commit('feat: infra 2', 'infra')
+        self.assertIn('2 arquivo(s)', self.stop('role-check.sh')[0])  # the finding changed: it speaks again
+        # The record is harness state: the agent cannot write it to silence a check.
+        seen = self.hook('pre-edit-guard.sh', dict(tool_name='Write', cwd=str(self.root), tool_input=dict(file_path=str(self.root / '.sdd/stop-seen/papeis'))))
+        self.assertEqual(self.decision(seen), 'deny')
+
+    def test_session_shows_roles_without_paths_after_bootstrap(self):
+        """AC-21: once the product exists, a role with no paths is named (its warning is off); the mark tells how to start."""
+        self.baseline()
+        self.harness_config(roles=dict(design=dict(paths=[]), arquiteto=dict(paths=['src/'])))
+        session = self.hook('session-start.sh', {}).stdout
+        self.assertIn('Papéis sem caminhos em .claude/harness.json (roles): design', session)
+        self.assertNotIn('roles): arquiteto', session)
+        self.assertIn('make setup inicia a marca', self.stop('governance-check.sh')[0])
+        self.product.write_text(self.product.read_text().replace('bootstrap: complete', 'bootstrap: pending'))
+        self.assertNotIn('Papéis sem caminhos', self.hook('session-start.sh', {}).stdout)
+

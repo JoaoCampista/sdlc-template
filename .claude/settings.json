@@ -55,6 +55,17 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/_run.sh\" prompt-reminder.sh",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "^(Edit|Write|MultiEdit|NotebookEdit)$",
@@ -71,7 +82,7 @@
         ]
       },
       {
-        "matcher": "^Bash$",
+        "matcher": "^(Bash|Monitor)$",
         "hooks": [
           {
             "type": "command",
@@ -105,6 +116,11 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/_run.sh\" post-spec-edit.sh"
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/_run.sh\" post-code-edit.sh",
+            "timeout": 150
           }
         ]
       },

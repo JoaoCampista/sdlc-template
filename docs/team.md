@@ -29,7 +29,7 @@ Para trabalho grande ou criativo, um dono só por artefato. Um subagente por vez
 
 ## O que o harness cobra
 
-| Situação | Trava | Como se resolve |
+| Situação | Cobrança (avisa por padrão; modes) | Como se resolve |
 |---|---|---|
 | Caminhos de arquitetura mudaram desde o último pedido ao `arquiteto` | Stop, role-check | Chamar o `arquiteto` no mesmo marco |
 | Tela mudou desde o último pedido ao `design` | Stop, role-check | Chamar o `design` para deixar a referência igual ao construído |
@@ -37,7 +37,7 @@ Para trabalho grande ou criativo, um dono só por artefato. Um subagente por vez
 | Subagente manda mensagem a outra sessão | PreToolUse SendMessage | Só "main"; a sessão principal repassa |
 | Revisor tenta escrever no repositório | PreToolUse do revisor | Memória dele ou a cópia de mutação fora do repositório |
 
-Os caminhos de cada papel ficam em .claude/harness.json (`roles`). Enquanto estiverem vazios, as duas primeiras travas não fazem nada: preencha no esqueleto do produto. Outros papéis podem ganhar caminhos do mesmo jeito (o nome do papel é o nome do agente).
+Os caminhos de cada papel ficam em .claude/harness.json (`roles`). Enquanto estiverem vazios, as duas primeiras cobranças não fazem nada, e depois do bootstrap a sessão acusa o papel sem caminhos: preencha no esqueleto do produto. Outros papéis podem ganhar caminhos do mesmo jeito (o nome do papel é o nome do agente).
 
 ## Auditor em outro cliente
 

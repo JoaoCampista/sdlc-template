@@ -3,9 +3,9 @@ id: PLAN-F-SDD-TOOLING-V1
 kind: plan
 title: Plano de evolução do tooling
 parent: F-SDD-TOOLING-V1
-version: 0.2.0
+version: 0.3.0
 status: in_review
-last_updated: 2026-11-12
+last_updated: 2026-12-04
 ---
 
 ## Estratégia
@@ -21,3 +21,6 @@ make check; instalação e commits reais em repositórios temporários; contrapr
 
 ## Segunda leitura (v0.2.0, 2026-11-12)
 Levar o conceito inteiro do harness de origem, não os scripts dele: cada controle vira uma função pequena em Python, com o que é do projeto em .claude/harness.json. Ordem: runner e registro; estágio e guard; travas do Stop; subagentes e papéis; tasks no push; adaptador do Codex; lei e guias. Fica fora o que é da stack de origem (IDE, nuvem, banco, ferramenta de desenho). Verificação: make check, make test-mutations, uma revisão adversarial somente leitura e postmortem.
+
+## Terceira leitura (v0.3.0, 2026-12-04)
+O projeto de origem mediu o custo das travas e, em 2026-11-29, tirou do fim do turno o que era caro ou repetido: a cobrança virou aviso e a recusa ficou no commit, no push e na entrada. Esta leitura traz essa lição como configuração (modes), com o padrão do que foi medido lá, e fecha lacunas vistas ao adotar o template numa stack com gerenciador de pacotes: escritores do ecossistema no guard, formatador ou lint pós-edição como aviso, suíte que continua verde depois de configurar o projeto e spec de uma página. Fica fora o que é da stack: nenhuma permissão, comando ou caminho de produto vem preenchido. Verificação: make check, make test-mutations com contraprova de cada controle novo e revisão adversarial somente leitura.

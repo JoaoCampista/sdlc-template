@@ -195,9 +195,13 @@ def prepush():
         seen.add(local_oid)
         validate_tree(local_oid)
         # Code that cites a task goes up with that feature's tasks.md (Regra 12.8). A new ref: commits no remote has.
+        import harness
         import sync
         if sync.task_sync('--novos' if set(remote_oid) == {'0'} else remote_oid, local_oid):
-            raise ValueError('pre-push: o status das tasks não acompanha o código que sobe')
+            # An unreadable configuration raises here: the push is refused, never let through by omission.
+            if harness.config()['modes']['tasks'] == 'bloqueia':
+                raise ValueError('pre-push: o status das tasks não acompanha o código que sobe')
+            print('pre-push (aviso): o status das tasks não acompanha o código que sobe; atualize o tasks.md no próximo commit.', file=sys.stderr)
 
 
 def install_hooks():
@@ -259,7 +263,10 @@ def session():
             keys = [key for key in ('env', 'hooks', 'disableAllHooks', 'permissions') if key in json.loads(local.read_text())]
             if keys:
                 print(f"- ATENÇÃO: .claude/settings.local.json (fora do Git) define: {', '.join(keys)}. Pode desligar hooks, liberar permissões ou ligar escapes; confira com o humano antes de editar código.")
-        drift()
+        try:
+            drift()
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            print('- PENDENTE: ' + str(exc))  # a drift must not hide the other records below
         session_records()
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         print('- PENDENTE: ' + str(exc))
@@ -300,8 +307,13 @@ def session_records():
     """Upper documents, applied IaC, the last day of the harness and live counts (never fixed in a document)."""
     import harness
     import sync
-    for line in sync.governance_report() + sync.infra_report():
+    for line in sync.governance_report() + sync.role_report() + sync.infra_report():
         print(line)
+    # What the end-of-turn checks have open and no line above already says (upper documents since the mark, the
+    # reconciliation count): a warning that only the human saw must reach the agent of the next session too.
+    for line in sync.pending():
+        if line.startswith(('Governança', 'Documentos de cima', 'Reconciliação')) or 'commits seguidos' in line:
+            print('- Pendente: ' + line)
     summary = harness.build_report(24)
     if summary['rodadas']:
         decisions = summary['por_decisao']
@@ -317,28 +329,18 @@ def session_records():
 def stop(payload):
     if not isinstance(payload.get('stop_hook_active', False), bool):
         raise ValueError('stop_hook_active deve ser booleano')
+    import harness
     problems = []
     try:
         if json.loads((ROOT / '.specs/index.json').read_text()) != catalog():
-            problems.append('DRIFT: rode make sdd, confira e versione as specs e o índice juntos.')
+            problems.append(('drift', 'DRIFT: rode make sdd, confira e versione as specs e o índice juntos.'))
     except (ValueError, OSError) as exc:
-        problems.append('DRIFT: ' + str(exc))
-    # Count the most recent uninterrupted run of commits without a spec change.
-    history = git('log', '--since=1 hour ago', '--format=%H').decode().splitlines() if has_head() else []
-    count = 0
-    for commit in history:
-        paths = git('diff-tree', '--root', '--no-commit-id', '--name-only', '-r', commit).decode().splitlines()
-        if any(path.startswith('.specs/') for path in paths):
-            break
-        count += 1
+        problems.append(('drift', 'DRIFT: ' + str(exc)))
+    import sync
+    count = sync.reconciliation_count() if has_head() else 0
     if count >= 3:
-        problems.append(f'GATILHO 12.1: {count} commits consecutivos sem specs na última hora; reconcilie antes de encerrar.')
-    if problems and not payload.get('stop_hook_active', False):
-        print(json.dumps(dict(decision='block', reason=' '.join(problems))))
-    else:
-        if problems:
-            print('Stop já avisado: ' + ' '.join(problems), file=sys.stderr)
-        print('{}')
+        problems.append(('reconciliacao', f'GATILHO 12.1: {count} commits consecutivos sem specs na última hora; reconcilie antes de encerrar.'))
+    harness.stop_answer(payload, problems, ('drift', 'reconciliacao'))
 
 
 def has_head():
