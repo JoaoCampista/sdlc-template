@@ -5,6 +5,7 @@ Configuração do Claude Code: .claude/settings.json. Dependências: Bash e Pyth
 | Evento | O que confere | Resposta |
 |---|---|---|
 | SessionStart | Produto/feature ativa, drift, fechamento anterior e escapes | Contexto curto; não instala nem executa serviços |
+| UserPromptSubmit | O que as cobranças do fim do turno têm em aberto | Contexto para o agente a cada pedido; nunca bloqueia; vazio sem pendência |
 | PreToolUse Edit/Write/MultiEdit/NotebookEdit | Caminho real; spec ativa; índice gerado; Git/enforcement | Objeto JSON com deny/ask ou objeto vazio |
 | PreToolUse Bash e Monitor | Escritas simples, escritores do ecossistema (gerador, gerenciador de pacotes, formatador que reescreve), alguns comandos Git/destrutivos, execução opaca | deny/ask ou objeto vazio; não executa o comando inspecionado |
 | PostToolUse Edit/Write/MultiEdit | Lint do documento e reconstrução do índice | Falhas propagadas com exit 2, diagnóstico stderr |
@@ -39,17 +40,17 @@ Todos passam por .claude/hooks/_run.sh, que grava uma linha por rodada em .sdd/h
 
 ### Modos: o que bloqueia e o que avisa
 
-Uma cobrança do fim do turno custa um turno inteiro cada vez que bloqueia. O projeto de origem mediu isso e deixou no fim do turno só o aviso, com a recusa no commit, no push e na entrada. O template segue o mesmo padrão: o drift bloqueia uma vez (e o pre-commit e o pre-push o recusam em qualquer modo); reconciliação, governança, papéis, infra e tasks avisam. O aviso vai ao humano como mensagem do fim do turno, uma vez por achado, e volta no bloco de estado da sessão seguinte. Para bloquear, declare o modo:
+Uma cobrança do fim do turno custa um turno inteiro cada vez que bloqueia. O projeto de origem mediu isso e deixou no fim do turno só o aviso, com a recusa no commit, no push e na entrada. O template segue o mesmo padrão: o drift bloqueia uma vez (e o pre-commit e o pre-push o recusam em qualquer modo); reconciliação, governança, papéis, infra e tasks avisam. O aviso não se cala enquanto a pendência existir: vai ao humano como mensagem em toda parada, ao agente a cada pedido (UserPromptSubmit) e ao bloco de estado de cada sessão. No projeto de origem é assim que o desenho defasado se mantém à vista durante semanas de sessão. Para bloquear, declare o modo:
 
 ```json
 { "modes": { "papeis": "bloqueia", "governanca": "bloqueia" } }
 ```
 
-No modo que bloqueia, o mesmo achado bloqueia uma vez e depois só informa, também em turnos seguintes; achado novo bloqueia de novo (registro em .sdd/stop-seen/, escrito só pelo harness). O que a trava não conseguiu ler (Git ilegível, configuração inválida) bloqueia em qualquer modo.
+No modo que bloqueia, o mesmo achado bloqueia uma vez e depois só informa, também em turnos seguintes; achado novo bloqueia de novo (registro em .sdd/stop-seen/, escrito só pelo harness). O que a trava não conseguiu ler (Git ilegível, configuração inválida, marca fora do histórico) bloqueia em qualquer modo, uma vez.
 
 ### Aviso de desenho defasado (tela e arquitetura)
 
-Liste em roles os caminhos cujo desenho cada papel mantém. Quando eles mudam depois do último pedido ao subagente, o fim do turno avisa "MUDOU sem o design" (ou o arquiteto) com o pedido a fazer, e a sessão seguinte repete em "Desenho atrasado". Depois do bootstrap, a sessão também acusa o papel sem caminhos, porque o aviso dele está desligado.
+Liste em roles os caminhos cujo desenho cada papel mantém. Quando eles mudam depois do último pedido ao subagente, o fim do turno avisa "MUDOU sem o design" (ou o arquiteto) com o pedido a fazer, o lembrete volta a cada pedido e o bloco da sessão repete em "Desenho atrasado", até o subagente ser chamado. Depois do bootstrap, a sessão também acusa o papel sem caminhos, porque o aviso dele está desligado.
 
 ```json
 { "roles": { "design": { "paths": ["apps/web/src"], "pedido": "conferir a referência visual e o design.md contra a tela que mudou" },
@@ -67,7 +68,7 @@ O adaptador pós-edição roda o formatador ou o lint do projeto no arquivo edit
                  { "name": "lint", "match": ["apps/*/src/*"], "run": ["npx", "eslint", "{file}"] } ] }
 ```
 
-Um formatador que reescreve o arquivo muda o disco depois da edição: o agente relê o arquivo antes da edição seguinte. O adaptador só roda em arquivo de código dentro do repositório; specs, docs e o enforcement ficam fora.
+Um formatador que reescreve o arquivo muda o disco depois da edição: o agente relê o arquivo antes da edição seguinte. O adaptador só roda em arquivo de código dentro do repositório; specs, docs, o enforcement e notebooks ficam fora. O comando roda num grupo próprio de processos, e o teto o encerra com os filhos. O Monitor passa pelo guard Bash quando leva um comando; o que só observa um socket não tem shell para conferir.
 
 .claude/deploy-stage.json: `{"stage": "desenvolvimento"}` liga o estágio em que o guard não pergunta; ausente ou qualquer outra coisa é beta. O arquivo não vem no template, e criá-lo ou mudá-lo pede o humano.
 

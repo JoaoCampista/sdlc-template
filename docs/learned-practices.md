@@ -83,9 +83,9 @@ Pedido do mantenedor: levar o conceito inteiro do harness, não só as práticas
 | Enforcement só pela sessão principal | pre-edit-guard.sh | Subagente e outro cliente negados; em beta a sessão principal ainda confirma |
 | Rodada longa com a saída num arquivo; veredito do check | bash-guard.sh, scripts/dev/check-verdict.sh | Negação do alvo longo num pipe sem tee; .sdd/check-verdict mostrado na sessão |
 | Três níveis de verificação e travas da junção | AGENTS Regra 10, scripts/dev/junction-check.sh | Regra 10; `make junction-check` com a lista de travas em harness.json |
-| Documentos de cima acompanham o trabalho | governance-check.sh, governance-sync.sh | Trava do Stop com marca e "conferido" registrado; aviso R4 na edição |
+| Documentos de cima acompanham o trabalho | governance-check.sh, governance-sync.sh | Cobrança do Stop com marca (avisa por padrão desde a v0.3.0; bloqueia se o projeto declarar) e "conferido" registrado; aviso R4 na edição |
 | O desenho acompanha o código | arch-check.sh, design-check.sh, arquiteto-mark.sh | Uma trava por papel configurado (roles), com a marca só do pedido que rodou |
-| O aplicado acompanha a IaC | infra-check.sh, infra-sync.sh | Raízes configuráveis; bloqueia uma vez por achado |
+| O aplicado acompanha a IaC | infra-check.sh, infra-sync.sh | Raízes configuráveis; avisa por padrão; no modo que bloqueia, uma vez por achado |
 | Tasks sobem com o código | task-sync.sh no pre-push | Igual, com o formato de ID do template |
 | Subagente só fala com a sessão principal; revisor só escreve na memória | subagent-message-guard.sh, spec-reviewer-guard.sh | Os dois guards, pelo caminho real |
 | Papéis de produto, design, arquitetura e jurídico | .claude/agents/ | Quatro agentes sem ferramenta, nuvem, lei ou marca fixas |
@@ -115,7 +115,7 @@ O roteiro reutilizável está em templates/stack-adapter.md e a revisão visual 
 
 O projeto de origem mediu o harness e mudou de modo de trabalhar em 2026-11-29. O que virou regra geral aqui:
 
-- **O fim do turno avisa; o commit e o push recusam.** Lá, a mesma cobrança chegou a bloquear de 4 a 7 vezes em cerca de 25 minutos. As cobranças viraram aviso e a recusa ficou onde o erro custa pouco para barrar. Aqui é configuração (modes), com o drift ainda bloqueando uma vez. Limite: aviso que ninguém lê é dívida; por isso ele vai ao humano e volta na sessão seguinte.
+- **O fim do turno avisa; o commit e o push recusam.** Lá, a mesma cobrança chegou a bloquear de 4 a 7 vezes em cerca de 25 minutos. As cobranças viraram aviso e a recusa ficou onde o erro custa pouco para barrar. Aqui é configuração (modes), com o drift ainda bloqueando uma vez. Limite: aviso que ninguém lê é dívida; por isso ele não se cala: repete em toda parada, vai ao agente a cada pedido e volta no bloco de cada sessão, como lá.
 - **O mesmo achado fala uma vez.** Bloquear de novo a cada turno o que só o humano destrava não traz notícia.
 - **O gerenciador de pacotes também escreve.** Gerador de projeto e formatador que reescreve passavam pelo guard sem spec. A lista é heurística e do ecossistema, não de uma stack.
 - **Formatador a cada edição: só aviso.** Lá, em milhares de rodadas, ele não interveio; a formatação que conta é a da entrada. O adaptador existe para o erro de lint chegar cedo ao agente, não para barrar.

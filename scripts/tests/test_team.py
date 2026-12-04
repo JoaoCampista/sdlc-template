@@ -294,16 +294,35 @@ class Team(RepoCase):
             answer = json.loads(result.stdout)
             self.assertNotIn('decision', answer, script)
             self.assertIn(text, answer['systemMessage'], script)
-            # The same warning is not repeated to the human at every stop; the session shows it again.
-            self.assertEqual(json.loads(self.hook(script, dict(stop_hook_active=False)).stdout), {}, script)
+            # A warning is never silenced: it speaks at every stop while the finding lasts, without ever blocking.
+            for active in (False, True):
+                again = json.loads(self.hook(script, dict(stop_hook_active=active)).stdout)
+                self.assertNotIn('decision', again, script)
+                self.assertIn(text, again.get('systemMessage', ''), script)
+        # The agent is reminded too: at the session start and with every prompt, not only at the end of the turn.
         session = self.hook('session-start.sh', {}).stdout
+        reminder = json.loads(self.hook('prompt-reminder.sh', dict(hook_event_name='UserPromptSubmit', prompt='x')).stdout).get('hookSpecificOutput', {})
+        self.assertEqual(reminder.get('hookEventName'), 'UserPromptSubmit')
         self.assertIn('Desenho atrasado: DESIGN SEM REGISTRO', session)
         self.assertIn('Infra commitada sem apply', session)
+        self.assertIn('Pendente: Governança sem marca', session)
+        for text in ('Governança sem marca', 'DESIGN SEM REGISTRO', 'infra/cloud sem registro de apply'):
+            self.assertIn(text, reminder.get('additionalContext', ''), text)
+        # With the mark in place, a late upper document is named to the agent as well.
+        (self.root / '.sdd/governance-head').write_text(self.git('rev-list', '--max-parents=0', 'HEAD').stdout.strip() + '\n')
+        self.assertIn('Documentos de cima atrasados', self.hook('session-start.sh', {}).stdout)
+        self.assertIn('Documentos de cima atrasados', self.hook('prompt-reminder.sh', dict(hook_event_name='UserPromptSubmit')).stdout)
+        # A mark outside the history leaves the check blind: it blocks even in the warning mode.
+        (self.root / '.sdd/governance-head').write_text('1' * 40 + '\n')
+        self.assertIn('REGISTRO INVÁLIDO', self.stop('governance-check.sh')[0])
+        (self.root / '.sdd/governance-head').unlink()
         # The reconciliation trigger warns; the drift still blocks, whatever else is pending.
         for i in range(3):
             (self.root / 'tests/example.py').write_text(f'# {i}\n')
             self.commit('test: iteration', 'tests')
         self.assertIn('GATILHO 12.1', json.loads(self.hook('stop-check.sh', {}).stdout)['systemMessage'])
+        self.assertIn('commits seguidos sem specs', self.hook('session-start.sh', {}).stdout)
+        self.assertIn('commits seguidos sem specs', self.hook('prompt-reminder.sh', {}).stdout)
         (self.root / '.specs/index.json').write_text('{}')
         self.assertEqual(json.loads(self.hook('stop-check.sh', {}).stdout)['decision'], 'block')
         self.run_script('scripts/sdd/spec-index.sh')
@@ -316,6 +335,7 @@ class Team(RepoCase):
             (self.root / '.claude/harness.json').write_text(json.dumps(broken))
             for path in (self.root / '.sdd/stop-seen').glob('*'): path.unlink()
             self.assertIn('NÃO CONFER', self.stop('role-check.sh')[0], broken)
+            self.assertIn('não conferido', self.hook('prompt-reminder.sh', {}).stdout)  # the reminder never fails the prompt
             self.assertNotEqual(self.run_cmd(['python3', 'scripts/sdd/harness.py', 'junction-check', 'HEAD'], ok=False).returncode, 0)
         # In the warning mode, what could not be checked still blocks: a warning is for a finding, never for blindness.
         (self.root / '.claude/harness.json').write_text('{}')
@@ -323,6 +343,10 @@ class Team(RepoCase):
         (self.root / '.git/HEAD').write_text('garbage\n')
         for script in ('governance-check.sh', 'role-check.sh', 'infra-check.sh'):
             self.assertIn('NÃO CONFER', self.stop(script)[0], script)
+        # A configuration that cannot even be opened: still one JSON answer, and the second stop in a row is not held.
+        (self.root / '.claude/harness.json').unlink(); (self.root / '.claude/harness.json').mkdir()
+        self.assertEqual(json.loads(self.hook('stop-check.sh', dict(stop_hook_active=True)).stdout), {})
+        self.assertEqual(self.hook('prompt-reminder.sh', {}).returncode, 0)
 
     def test_task_mode_warns_or_refuses_the_push(self):
         """AC-17: the task check of the push follows its mode; the drift is refused in any mode."""
@@ -349,6 +373,8 @@ class Team(RepoCase):
         self.harness_config(roles=dict(arquiteto=dict(paths=['infra/'])))
         first, _ = self.stop('role-check.sh')
         self.assertIn('ARQUITETO SEM REGISTRO', first)
+        self.assertIn('make setup inicia a marca', first)
+        self.assertEqual(json.loads(self.hook('prompt-reminder.sh', dict(agent_type='design')).stdout), {})  # only the main session
         reason, result = self.stop('role-check.sh')  # a new turn (stop_hook_active false), the same finding
         self.assertEqual(reason, '')
         self.assertIn('já avisado', result.stderr)

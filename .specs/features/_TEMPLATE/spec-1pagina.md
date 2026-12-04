@@ -19,7 +19,7 @@ status_history:
 
 > O modelo de uma página, para a feature que cabe numa tela. Se não couber, a feature é grande demais para uma spec
 > só, ou há história onde deveria haver regra: use o modelo completo (spec.md, plan.md, tasks.md, risks.md).
-> Esta spec dispensa plan, tasks e risks separados; design.md continua exigido quando há tela.
+> O plano e os riscos ficam nesta página; o tasks.md continua, com uma linha por fatia, e o design.md quando há tela.
 
 ## WHAT/HOW
 ### WHAT

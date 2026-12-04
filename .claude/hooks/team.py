@@ -46,7 +46,8 @@ def stop_governance(payload):
     if mark is None:
         return answer(payload, 'governanca', [f'GOVERNANÇA SEM REGISTRO: não há .sdd/governance-head — {start}; com pendência, {todo}.'])
     if not sync.valid_mark(mark, tip):
-        return answer(payload, 'governanca', [f'GOVERNANÇA COM REGISTRO INVÁLIDO: .sdd/governance-head não é um commit do histórico do HEAD — {todo}.'])
+        # A mark outside the history (a rebase, a force push) leaves the check blind: never only a warning.
+        return answer(payload, 'governanca', [f'GOVERNANÇA COM REGISTRO INVÁLIDO: .sdd/governance-head não é um commit do histórico do HEAD — {todo}.'], unchecked=True)
     try:
         findings = sync.governance_check(mark)
     except ERRORS as exc:
@@ -67,7 +68,8 @@ def stop_roles(payload):
         findings = sync.role_findings()
     except ERRORS as exc:
         return answer(payload, 'papeis', [f'PAPÉIS NÃO CONFERIDOS: {exc} — corrija .claude/harness.json ou o repositório Git.'], unchecked=True)
-    answer(payload, 'papeis', findings)
+    blind = [text for text in findings if 'COM REGISTRO INVÁLIDO' in text]  # the check cannot compare: always blocks
+    harness.stop_answer(payload, [('papeis', text) for text in findings if text not in blind] + [('papeis-erro', text) for text in blind], ('papeis', 'papeis-erro'))
 
 
 def stop_infra(payload):
@@ -127,6 +129,20 @@ def role_mark(payload):
                     handle.write(found.group(1) + '\n')
     except ERRORS + (TypeError, KeyError):
         pass  # a mark that was not written only leaves the old one, and the Stop asks again
+
+
+def prompt_reminder(payload):
+    """UserPromptSubmit: what is pending goes to the agent with every prompt, so a warning is not read once and lost.
+    Never blocks and never fails the prompt: any error is one line of context."""
+    try:
+        lines = [] if caller(payload) else sync.pending()
+    except ERRORS + (TypeError, KeyError) as exc:
+        lines = [f'pendências não conferidas: {exc}']
+    if not lines:
+        print('{}')
+        return
+    text = ('SDD, pendências abertas (aviso; trate no mesmo marco ou diga ao humano por que não): ' + ' | '.join(lines))[:1800]
+    print(json.dumps(dict(hookSpecificOutput=dict(hookEventName='UserPromptSubmit', additionalContext=text)), ensure_ascii=False))
 
 
 def message_guard(payload):
@@ -221,6 +237,8 @@ def main():
             answer(payload, kind, [f'TRAVA NÃO CONFERIDA ({mode}): {exc} — conserte o repositório Git ou a configuração e pare de novo.'], unchecked=True)
     elif mode == 'role-mark':
         role_mark(payload)
+    elif mode == 'prompt-reminder':
+        prompt_reminder(payload)
     elif mode == 'message-guard':
         message_guard(payload)
     elif mode == 'reviewer-guard':

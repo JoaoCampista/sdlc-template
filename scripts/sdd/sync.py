@@ -211,7 +211,7 @@ def role_findings():
         call = f"chame o subagente {role} (ferramenta Agent, subagent_type {role}) para {spec.get('pedido', 'conferir o que mudou e relatar as divergências')}"
         mark = read_mark(role_file(role, 'head'))
         if mark is None:
-            findings.append(f'{role.upper()} SEM REGISTRO: não há .sdd/roles/{role}-head — {call}.')
+            findings.append(f'{role.upper()} SEM REGISTRO: não há .sdd/roles/{role}-head — make setup inicia a marca no HEAD de um clone sem ela; se o desenho já está atrasado, {call}.')
             continue
         if not valid_mark(mark, tip):
             findings.append(f'{role.upper()} COM REGISTRO INVÁLIDO: .sdd/roles/{role}-head não é um commit do histórico do HEAD — {call}.')
@@ -220,6 +220,48 @@ def role_findings():
         if changed:
             findings.append(f"MUDOU sem o {role}: {len(changed)} arquivo(s) desde {mark[:8]} ({' '.join(changed[:5])}) — {call}.")
     return findings
+
+
+def reconciliation_count():
+    """The most recent uninterrupted run of commits of the last hour without a spec change."""
+    count = 0
+    for commit in text_git('log', '--since=1 hour ago', '--format=%H').splitlines():
+        if any(name.startswith('.specs/') for name in text_git('diff-tree', '--root', '--no-commit-id', '--name-only', '-r', commit).splitlines()):
+            break
+        count += 1
+    return count
+
+
+def pending():
+    """What the end-of-turn checks have open now, one short line each: the reminder of every prompt and session.
+
+    The same sources as the Stop hooks, so a warning never depends on someone having read it once. What cannot be
+    read is said, never dropped.
+    """
+    if not head():
+        return []
+    lines = []
+    def collect(label, source):
+        try:
+            lines.extend(source())
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            lines.append(f'{label} não conferido: {exc}')
+    def governance():
+        mark = read_mark(STATE / 'governance-head')
+        if mark is None:
+            return ['Governança sem marca (.sdd/governance-head): rode make setup.']
+        if not valid_mark(mark, 'HEAD'):
+            return ['Governança com marca fora do histórico (.sdd/governance-head): confira os documentos de cima e registre com bash scripts/sdd/governance-sync.sh ack MOTIVO.']
+        found = governance_check(mark)
+        return [f"Documentos de cima atrasados desde {mark[:8]}: {'; '.join(found[:4])} — leve ao produto, emende a Constitution (G2) ou registre o conferido."] if found else []
+    def reconciliation():
+        count = reconciliation_count()
+        return [f'{count} commits seguidos sem specs na última hora: reconcilie (AGENTS.md, Regra 12).'] if count >= 3 else []
+    collect('Governança', governance)
+    collect('Papéis', role_findings)
+    collect('Infra', lambda: [item + ' — rode o plano e o apply, ou registre o conferido.' for item in infra_check()])
+    collect('Reconciliação', reconciliation)
+    return lines
 
 
 def role_report():

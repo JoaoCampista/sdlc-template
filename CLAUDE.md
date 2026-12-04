@@ -50,7 +50,7 @@ Sonda inofensiva do guard: `git add -f __hook_probe_inexistente__` (com hook, ne
 | HOW, contratos, plan, tasks, risks, ADRs, código, testes, commit | sessão principal |
 | Revisão no fechamento ou numa parede de segurança | `spec-reviewer` (e o revisor da stack) |
 
-O pedido a um subagente leva o F-ID, a versão da spec, os caminhos e a frase do humano com a data; ele não commita: você commita por caminho. O Stop avisa que a tela ou a arquitetura mudou sem o `design` ou o `arquiteto` quando os caminhos deles (.claude/harness.json) mudam; a sessão seguinte repete em "Desenho atrasado". Detalhes: AGENTS.md, Regra 10, e docs/team.md.
+O pedido a um subagente leva o F-ID, a versão da spec, os caminhos e a frase do humano com a data; ele não commita: você commita por caminho. O Stop avisa que a tela ou a arquitetura mudou sem o `design` ou o `arquiteto` quando os caminhos deles (.claude/harness.json) mudam, e o lembrete volta a cada pedido e em "Desenho atrasado" no bloco da sessão. Detalhes: AGENTS.md, Regra 10, e docs/team.md.
 
 ## Bootstrap do produto
 1. Entenda público, problema, fronteiras e dados. Pergunte só o que muda o desenho; use contexto já disponível e registre premissas.
@@ -84,5 +84,5 @@ G0 = produto; G1 = contrato de implementação; G2 = decisão arquitetural. Este
 | Incidente / operação real | Destino e autorização → procedimento rastreado → evidência → postmortem e prevenção |
 
 ## Limites importantes
-O Stop bloqueia com drift e avisa o humano de gatilho 12.1, documento de cima atrasado, caminho de papel mudado sem o subagente e IaC sem apply (o projeto pode declarar que bloqueiam, em modes); o mesmo achado fala uma vez e volta no bloco da sessão seguinte, o que não dispensa o conserto. "Conferido, nada a mudar" tem comando próprio e fica registrado; usá-lo sem conferir é violação.
+O Stop bloqueia com drift e avisa o humano de gatilho 12.1, documento de cima atrasado, caminho de papel mudado sem o subagente e IaC sem apply (o projeto pode declarar que bloqueiam, em modes); o aviso repete em toda parada, chega ao agente a cada pedido e volta no bloco de cada sessão enquanto a pendência existir, o que não dispensa o conserto. "Conferido, nada a mudar" tem comando próprio e fica registrado; usá-lo sem conferir é violação.
 Guard Bash é heurístico e não lê todo programa executado. MCPs e outros clientes precisam de adaptadores. Detalhes: docs/hooks.md. Nunca use outra ferramenta para burlar regra. Memória é contexto, repositório é contrato. Templates ficam sem dados do projeto de origem; docs/learned-practices.md explica o que foi generalizado.

@@ -21,13 +21,15 @@ last_updated: 2026-12-04
 | T-009 | Tasks acompanham o push | AC-15 | done | scripts/tests/test_team.py |
 | T-010 | Adaptador do Codex e instalador | AC-16 | done | scripts/tests/test_harness.py; disparo no Codex real não exercitado |
 | T-011 | Lei, contexto, guias do time e do time paralelo, relato da segunda leitura | AC-8 | done | AGENTS.md, CLAUDE.md, docs/team.md, docs/parallel-team.md, docs/hooks.md, docs/learned-practices.md |
-| T-012 | Modos das cobranças (fim do turno e tasks no push) e achado repetido | AC-17, AC-18 | done | scripts/tests/test_team.py (modos, push, achado repetido); 5 contraprovas |
-| T-013 | Escritores do ecossistema no guard Bash; Monitor no mesmo guard | AC-19 | done | scripts/tests/test_hooks.py; 2 contraprovas; o payload real do Monitor no cliente não foi exercitado |
-| T-014 | Adaptador pós-edição | AC-20 | done | scripts/tests/test_harness.py; 2 contraprovas |
-| T-015 | Adoção: suíte de projeto configurado, marcas, papéis na sessão, spec de uma página, guias | AC-21 | done | scripts/tests/test_tooling.py, test_team.py, test_harness.py; docs/hooks.md |
+| T-012 | Modos das cobranças (fim do turno e tasks no push) e achado repetido | AC-17, AC-18 | done | scripts/tests/test_team.py (modos, lembrete a cada pedido e sessão, push, achado repetido), test_harness.py (registro e Codex); contraprovas em mutation_checks.py |
+| T-013 | Escritores do ecossistema no guard Bash; Monitor no mesmo guard | AC-19 | done | scripts/tests/test_hooks.py (formas de monorepo, pacote com escopo, fora do repositório, Monitor com comando e com socket); contraprovas; o disparo do Monitor no cliente real não foi exercitado |
+| T-014 | Adaptador pós-edição | AC-20 | done | scripts/tests/test_harness.py (fim da saída, segredo, teto com filhos); contraprovas |
+| T-015 | Adoção: suíte de projeto configurado, marcas, papéis na sessão, spec de uma página, guias | AC-21 | done | scripts/tests/test_tooling.py (inclusive os testes de distribuição contra uma cópia configurada), test_team.py; docs/hooks.md |
 
 Validação do integrador em 2026-10-26: make check (24 testes), make test-mutations (4 contraprovas), make doctor e revisão adversarial independente após correções. Smoke automático do Claude e CI remota são limites registrados no postmortem.
 
 Validação do integrador em 2026-11-12 (v0.2.0): make check e make test-mutations executados nesta data, com o resultado no postmortem PM-harness-absorption-2026-11-12. O disparo dos hooks novos no cliente real e o adaptador do Codex no runtime dele são limites registrados lá.
 
 Revisão adversarial de 2026-11-12 sobre c1a9579 (BLOQUEAR: um alto, cinco médios) reabriu T-006, T-007, T-008 e T-009; as correções entraram em 66d4bf1 com teste e contraprova, e as quatro voltaram a done. Detalhe no postmortem.
+
+Validação do integrador em 2026-12-04 (v0.3.0): make check e make test-mutations executados nesta data. Revisão adversarial somente leitura em três lentes sobre 76b7a39 (três altos, oito médios, o resto baixo; todos reproduzidos): o aviso que sumia depois da primeira vez, o adaptador do Codex que recusava o aviso, o gerenciador de pacotes com opção global ou pacote com escopo, o Monitor com socket, a suíte vermelha depois do bootstrap e a saída do lint cortada. As correções entraram no commit seguinte, com teste e contraprova. Limites: o disparo real do UserPromptSubmit, do systemMessage do Stop e do Monitor no cliente não foi exercitado aqui (só os scripts, com a entrada do protocolo); o texto do drift é constante, então um segundo drift diferente não bloqueia de novo enquanto o primeiro persiste (o commit e o push o recusam).

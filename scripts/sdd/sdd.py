@@ -263,7 +263,10 @@ def session():
             keys = [key for key in ('env', 'hooks', 'disableAllHooks', 'permissions') if key in json.loads(local.read_text())]
             if keys:
                 print(f"- ATENÇÃO: .claude/settings.local.json (fora do Git) define: {', '.join(keys)}. Pode desligar hooks, liberar permissões ou ligar escapes; confira com o humano antes de editar código.")
-        drift()
+        try:
+            drift()
+        except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+            print('- PENDENTE: ' + str(exc))  # a drift must not hide the other records below
         session_records()
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         print('- PENDENTE: ' + str(exc))
@@ -306,6 +309,11 @@ def session_records():
     import sync
     for line in sync.governance_report() + sync.role_report() + sync.infra_report():
         print(line)
+    # What the end-of-turn checks have open and no line above already says (upper documents since the mark, the
+    # reconciliation count): a warning that only the human saw must reach the agent of the next session too.
+    for line in sync.pending():
+        if line.startswith(('Governança', 'Documentos de cima', 'Reconciliação')) or 'commits seguidos' in line:
+            print('- Pendente: ' + line)
     summary = harness.build_report(24)
     if summary['rodadas']:
         decisions = summary['por_decisao']
@@ -328,14 +336,8 @@ def stop(payload):
             problems.append(('drift', 'DRIFT: rode make sdd, confira e versione as specs e o índice juntos.'))
     except (ValueError, OSError) as exc:
         problems.append(('drift', 'DRIFT: ' + str(exc)))
-    # Count the most recent uninterrupted run of commits without a spec change.
-    history = git('log', '--since=1 hour ago', '--format=%H').decode().splitlines() if has_head() else []
-    count = 0
-    for commit in history:
-        paths = git('diff-tree', '--root', '--no-commit-id', '--name-only', '-r', commit).decode().splitlines()
-        if any(path.startswith('.specs/') for path in paths):
-            break
-        count += 1
+    import sync
+    count = sync.reconciliation_count() if has_head() else 0
     if count >= 3:
         problems.append(('reconciliacao', f'GATILHO 12.1: {count} commits consecutivos sem specs na última hora; reconcilie antes de encerrar.'))
     harness.stop_answer(payload, problems, ('drift', 'reconciliacao'))

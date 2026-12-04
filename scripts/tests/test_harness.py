@@ -223,17 +223,17 @@ class Harness(RepoCase):
         code, doc = self.root / 'src/app.ts', self.root / 'docs/a.md'
         code.write_text('x\n'); doc.parent.mkdir(); doc.write_text('x\n')
         tool = self.root / 'tools.sh'
-        tool.write_text('#!/usr/bin/env bash\necho "ran $2" >> "$1"\n[ "${3:-}" = fail ] && { echo "linha 3: erro de lint ' + 'A' * 40 + '"; exit 3; }\n[ "${3:-}" = slow ] && sleep 30\nexit 0\n')
+        tool.write_text('#!/usr/bin/env bash\necho "ran $2" >> "$1"\n[ "${3:-}" = fail ] && { for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do echo "linha $i de saída comprida do lint para passar de trezentos caracteres"; done; echo "senha=hunter2 erro de lint ' + 'A' * 40 + '"; echo "FIM: 21 problemas"; exit 3; }\n[ "${3:-}" = slow ] && sleep 30\nexit 0\n')
         ran = self.root / 'ran.log'
         entry = lambda name, match, *more, **kw: dict(name=name, match=match, run=['bash', 'tools.sh', str(ran), '{file}', *more], **kw)
         self.assertEqual(self.post(code)[0], '')  # nothing configured: inert
         self.assertFalse(ran.exists())
         self.harness_config(post_edit=[entry('formata', ['*.ts', '*.tsx']), entry('outro', ['*.py'])])
         self.assertEqual(self.post(code)[0], '')
-        self.assertEqual(ran.read_text(), 'ran src/app.ts\n')  # the matching entry ran once, with the path relative to the root
+        self.assertEqual(ran.read_text(), 'ran ./src/app.ts\n')  # ran once; the path is relative and can never read as an option
         for path in (doc, self.root / '.specs/features/F-EXAMPLE-V1/spec.md', self.root / '.claude/hooks/guard.py', self.root.parent / 'outside.ts', self.root / 'src/missing.ts'):
             self.assertEqual(self.post(path)[0], '', path)
-        self.assertEqual(ran.read_text(), 'ran src/app.ts\n')
+        self.assertEqual(ran.read_text(), 'ran ./src/app.ts\n')
         # A failure goes back to the agent as context, masked, and the hook still exits 0 with one JSON object.
         self.harness_config(post_edit=[entry('lint', ['src/*'], 'fail'), entry('lento', ['*.ts'], 'slow', timeout=1), dict(name='ausente', match=['*.ts'], run=['no-such-program-sdd', '{file}'])])
         context, result = self.post(code)
@@ -241,6 +241,10 @@ class Harness(RepoCase):
         self.assertIn('lint saiu com 3 em src/app.ts', context)
         self.assertIn('erro de lint', context)
         self.assertNotIn('A' * 40, context)
+        self.assertNotIn('hunter2', context)
+        self.assertIn('FIM: 21 problemas', context)  # the end of the output, where the summary is, reaches the agent
+        self.assertIn('linha 20 de saída', context)
+        self.assertNotIn('linha 5 de saída', context)
         self.assertIn('lento: passou do teto de 1 s', context)
         self.assertIn('ausente: o comando não rodou', context)
         self.assertEqual(self.log_rows()[-1]['rc'], 0)
@@ -251,4 +255,32 @@ class Harness(RepoCase):
             self.assertEqual(result.returncode, 0)
             self.assertIn('não conferiu', context)
         self.assertEqual(self.run_hook('post-code-edit.sh', dict(tool_input='x')).returncode, 0)
+        # Inert without configuration whatever arrives; a timeout takes the children of the command along.
+        (self.root / '.claude/harness.json').write_text('{}')
+        self.assertEqual(json.loads(self.run_script('.claude/hooks/post-code-edit.sh', data='not json').stdout), {})
+        tool.write_text('#!/usr/bin/env bash\n(sleep 3; echo late >> "$1") &\nsleep 30\n')
+        self.harness_config(post_edit=[entry('lento', ['*.ts'], timeout=1)])
+        ran.write_text('')
+        self.assertIn('passou do teto', self.post(code)[0])
+        import time
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not ran.read_text(): time.sleep(0.5)
+        self.assertEqual(ran.read_text(), '')  # the grandchild was killed with the group: nothing written afterwards
+
+    def test_stop_warning_is_logged_and_passed_on_by_the_codex_adapter(self):
+        """AC-17/16: a warning is its own verdict in the log, and the Codex adapter passes it on instead of refusing."""
+        self.baseline()
+        (self.root / '.claude/harness.json').write_text(json.dumps(dict(roles=dict(design=dict(paths=['tests/'])))))
+        result = self.run_hook('role-check.sh', dict(hook_event_name='Stop', stop_hook_active=False))
+        self.assertIn('DESIGN SEM REGISTRO', json.loads(result.stdout)['systemMessage'])
+        row = self.log_rows()[-1]
+        self.assertEqual((row['hook'], row['decisao']), ('role-check', 'avisa'))
+        self.assertIn('DESIGN SEM REGISTRO', row['motivo'])
+        answer = json.loads(self.codex('Stop', dict(stop_hook_active=False)).stdout)
+        self.assertNotIn('decision', answer)
+        self.assertIn('DESIGN SEM REGISTRO', answer['systemMessage'])
+        (self.root / '.specs/index.json').write_text('{}')  # a block and a warning together: one answer carries both
+        answer = json.loads(self.codex('Stop', dict(stop_hook_active=False)).stdout)
+        self.assertEqual(answer['decision'], 'block')
+        self.assertIn('DRIFT', answer['reason']); self.assertIn('DESIGN SEM REGISTRO', answer['reason'])
 

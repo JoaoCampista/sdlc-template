@@ -203,3 +203,27 @@ class Tooling(RepoCase):
         self.assertNotIn('depois do primeiro commit', self.run_cmd(['bash', 'scripts/setup.sh']).stdout)
         self.assertTrue((self.root / '.sdd/governance-head').exists())
 
+    def test_suite_stays_green_in_a_configured_project(self):
+        """AC-21: after the bootstrap and with the project's own configuration, the distribution checks step aside."""
+        copy = self.root.parent / 'adopted'
+        for folder in ('scripts', '.claude', '.specs'):
+            shutil.copytree(SOURCE / folder, copy / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        product = copy / '.specs/product/product-spec.md'
+        product.write_text(product.read_text().replace('bootstrap: pending', 'bootstrap: complete').replace('Produto a definir', 'Loja'))
+        (copy / '.claude/deploy-stage.json').write_text('{"stage": "desenvolvimento"}')
+        (copy / '.claude/harness.json').write_text(json.dumps(dict(
+            roles=dict(design=dict(paths=['apps/web/src']), arquiteto=dict(paths=['apps/api'])), infra_roots=[dict(name='cloud', dir='infra')],
+            fences=[dict(name='tipos', run=['npx', 'tsc', '-p', 'apps/web'], paths=['apps/web'])], modes=dict(papeis='bloqueia'),
+            writers=[['make', 'scaffold']], post_edit=[dict(name='formato', match=['*.ts'], run=['npx', 'prettier', '--write', '{file}'])])))
+        env = {key: value for key, value in self.env.items() if key != 'CLAUDE_PROJECT_DIR'}
+        for name in ('test_harness.Harness.test_distributed_configuration_is_inert_and_valid', 'test_hooks.Hooks.test_bootstrap_and_templates_are_product_independent'):
+            result = self.run_cmd(['python3', '-m', 'unittest', name], cwd=copy / 'scripts/tests', env=env, ok=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        # The same two tests still protect the distributed template: a product path shipped by mistake fails them.
+        pristine = self.root.parent / 'pristine'
+        for folder in ('scripts', '.claude', '.specs'):
+            shutil.copytree(SOURCE / folder, pristine / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        (pristine / '.claude/harness.json').write_text(json.dumps(dict(roles=dict(design=dict(paths=['apps/web/src'])), infra_roots=[], fences=[])))
+        result = self.run_cmd(['python3', '-m', 'unittest', 'test_harness.Harness.test_distributed_configuration_is_inert_and_valid'], cwd=pristine / 'scripts/tests', env=env, ok=False)
+        self.assertNotEqual(result.returncode, 0)
+

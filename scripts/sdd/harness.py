@@ -77,44 +77,46 @@ def stop_answer(payload, problems, keys):
     """The single answer of a Stop hook: exactly one JSON object on stdout, diagnostics on stderr.
 
     problems: (key, text) pairs; keys: every key the calling hook answers for (it clears only its own records). A key
-    is a mode of harness.json; one that is not a mode (what could not be checked) always blocks. A blocking problem blocks once: the same text only informs afterwards, also in a later turn, until
-    it changes (a new finding blocks again). A warning reaches the human as a systemMessage, once per text; the next
-    session shows it again. An unreadable configuration counts every problem as blocking.
+    is a mode of harness.json; one that is not a mode (what could not be checked) always blocks.
+    A blocking problem blocks once: the same text only informs afterwards, also in a later turn, until it changes (a
+    new finding blocks again). A warning never blocks and is never silenced: it goes to the human as a systemMessage
+    at every stop while the finding lasts, and to the agent at every prompt and session start (sync.pending).
+    A configuration that cannot be read counts every problem as blocking.
     """
     active = payload.get('stop_hook_active', False)
     if not isinstance(active, bool):
         raise ValueError('stop_hook_active deve ser booleano')
     try:
         modes = config()['modes']
-    except ValueError:
+    except (ValueError, OSError):
         modes = {}
     grouped = {}
     for key, text in problems:
         grouped.setdefault(key, []).append(text)
     block, warn, informed = [], [], []
     for key, texts in grouped.items():
-        blocking = modes.get(key, 'bloqueia') == 'bloqueia'
-        # The record carries how the finding spoke: one that only warned still blocks once when the mode changes.
-        text = ('bloqueia: ' if blocking else 'avisa: ') + ' '.join(texts)
+        text = ' '.join(texts)
+        if modes.get(key, 'bloqueia') != 'bloqueia':
+            warn.append(text)
+            continue
         seen = STATE / 'stop-seen' / key
         try:
             repeated = seen.read_text() == text
         except OSError:
             repeated = False
-        text = text.split(': ', 1)[1]
-        if repeated or (blocking and active):
+        if repeated or active:
             informed.append(text)
             continue
-        (block if blocking else warn).append(text)
+        block.append(text)
         try:
             seen.parent.mkdir(parents=True, exist_ok=True)
-            seen.write_text(('bloqueia: ' if blocking else 'avisa: ') + text)
+            seen.write_text(text)
         except OSError:
-            print(f'Stop: não gravei .sdd/stop-seen/{key}; o mesmo achado volta na próxima parada', file=sys.stderr)
+            print(f'Stop: não gravei .sdd/stop-seen/{key}; o mesmo achado bloqueia de novo na próxima parada', file=sys.stderr)
     for key in keys:
-        if key not in grouped:
+        if key not in grouped or modes.get(key, 'bloqueia') != 'bloqueia':
             try:
-                (STATE / 'stop-seen' / key).unlink()  # the finding is gone: a new one of the same kind speaks again
+                (STATE / 'stop-seen' / key).unlink()  # gone, or only a warning now: a blocking finding speaks again
             except OSError:
                 pass
     if informed:
@@ -123,7 +125,7 @@ def stop_answer(payload, problems, keys):
         print(json.dumps(dict(decision='block', reason=' '.join(block + warn)), ensure_ascii=False))
     elif warn:
         print('Stop (aviso): ' + ' '.join(warn), file=sys.stderr)
-        print(json.dumps(dict(systemMessage='SDD, aviso do fim do turno: ' + ' '.join(warn)), ensure_ascii=False))
+        print(json.dumps(dict(systemMessage='SDD, pendente (aviso, não bloqueia): ' + ' '.join(warn)), ensure_ascii=False))
     else:
         print('{}')
 
@@ -201,6 +203,8 @@ def record(name, data, out, err, code, elapsed, auto):
         verdict = permission
     elif answer.get('decision') == 'block':
         verdict = 'block'
+    elif isinstance(answer.get('systemMessage'), str) and event == 'Stop':
+        verdict = 'avisa'  # a pending finding shown to the human without holding the turn
     elif code == 2:
         verdict = 'rc2'
     elif code != 0:
@@ -213,11 +217,11 @@ def record(name, data, out, err, code, elapsed, auto):
         verdict = 'informa'
     else:
         verdict = 'passa'
-    reason = specific.get('permissionDecisionReason') or answer.get('reason') or context
+    reason = specific.get('permissionDecisionReason') or answer.get('reason') or answer.get('systemMessage') or context
     if not reason and (code != 0 or event == 'Stop'):
         reason = next((line for line in err.splitlines() if line.strip()), None)
     notes = len(re.findall(r'AVISO \[[A-Za-z0-9]+\]|: R[0-9]+ ', out + '\n' + err))
-    notes += len(re.findall(r'(?m)^- (?:ATENÇÃO|SETUP PENDENTE|BOOTSTRAP|ÁRVORE FORA|PENDENTE|Governança|Infra)', out))
+    notes += len(re.findall(r'(?m)^- (?:ATENÇÃO|SETUP PENDENTE|BOOTSTRAP|ÁRVORE FORA|PENDENTE|Governança|Infra|Desenho atrasado|Papéis sem caminhos|Pendente)', out))
     log(dict(ts=stamp(), sessao=payload.get('session_id'), quem=os.environ.get('HARNESS_QUEM') or payload.get('agent_type') or 'principal',
              hook=name[:-3], evento=event, ferramenta=payload.get('tool_name'), alvo=target, decisao=verdict,
              motivo=mask(reason) if isinstance(reason, str) else None, apontamentos=notes, rc=code, ms=elapsed))
