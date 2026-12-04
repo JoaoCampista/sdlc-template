@@ -43,6 +43,8 @@ alguém consegue ver.
 - **AC-1.** <o efeito observável, não a forma: o estado, a resposta, a decisão> @test:<path do teste na convenção da stack>
 - **AC-2.** <erro/limite> @test:<path do teste na convenção da stack>
 
+> O teste de cada AC cita o identificador dela (`AC-1` no nome ou num comentário do caso) e tem asserção: o lint confere.
+
 ## Risks
 <um a três, numa linha cada, com a mitigação>
 

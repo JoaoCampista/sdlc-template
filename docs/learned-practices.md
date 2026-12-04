@@ -121,4 +121,6 @@ O projeto de origem mediu o harness e mudou de modo de trabalhar em 2026-11-29. 
 - **Formatador a cada edição: só aviso.** Lá, em milhares de rodadas, ele não interveio; a formatação que conta é a da entrada. O adaptador existe para o erro de lint chegar cedo ao agente, não para barrar.
 - **Spec de uma página e fatias pequenas.** A feature que cabe numa tela não precisa de cinco arquivos.
 
+- **O teste de cada AC é evidência conferida (v0.4.0).** Apontar um caminho não bastava: teste inexistente passava em revisão e arquivo vazio passava até aprovado. O lint passou a ler o arquivo (existe, cita a AC, tem asserção). Limite: é forma; a prova do efeito segue com a revisão.
+
 Não veio: a porta de entrada com teto, as camadas de teste e a noite. São fluxo de um time com várias mãos e dependem dos comandos da stack; o `make junction-check` é o ponto de partida.

@@ -34,7 +34,7 @@ Todos passam por .claude/hooks/_run.sh, que grava uma linha por rodada em .sdd/h
 | infra_roots | `{name, dir, exclude?, suffixes?}` por raiz de IaC | A trava de infra fica inerte |
 | fences | `{name, run (argv), paths}`: as travas que `make junction-check` roda quando um arquivo dos caminhos muda | Nada roda na junção |
 | long_runs | Alvos do make que não podem ir num pipe sem tee | Usa o padrão |
-| modes | `bloqueia` ou `avisa` para drift, reconciliacao, governanca, papeis, infra (fim do turno) e tasks (push) | Só o drift bloqueia; o resto avisa |
+| modes | `bloqueia` ou `avisa` para drift, reconciliacao, governanca, papeis, infra, testes (fim do turno) e tasks (push) | Só o drift bloqueia; o resto avisa |
 | writers | Comandos do projeto que escrevem código, cada um uma lista (programa e subcomando), além dos que o guard já conhece | Só a lista embutida |
 | post_edit | `{name, match (padrões), run (argv, com {file}), timeout?}`: comandos que rodam no arquivo de código editado | Nada roda depois da edição |
 
@@ -47,6 +47,18 @@ Uma cobrança do fim do turno custa um turno inteiro cada vez que bloqueia. O pr
 ```
 
 No modo que bloqueia, o mesmo achado bloqueia uma vez e depois só informa, também em turnos seguintes; achado novo bloqueia de novo (registro em .sdd/stop-seen/, escrito só pelo harness). O que a trava não conseguiu ler (Git ilegível, configuração inválida, marca fora do histórico) bloqueia em qualquer modo, uma vez.
+
+### O teste de cada AC como evidência
+
+O `@test:` de uma AC não é só um caminho. O lint lê o arquivo apontado e confere três coisas: ele existe (R5), cita o identificador da AC (R6; por exemplo `AC-2` no nome do caso ou num comentário) e tem ao menos uma asserção (R7; `assert`, `expect`, `should`, `XCTAssert`, `t.Fatal` e parecidos).
+
+| Estado da spec | Falta de evidência |
+|---|---|
+| draft | nada: código está negado de qualquer jeito |
+| in_review | aviso a cada edição da spec; pendência da spec ativa a cada pedido, a cada sessão e no fim do turno (`modes.testes`, avisa por padrão) |
+| approved | recusa no lint, no commit e no push |
+
+Em `in_review` não é recusa porque o teste também é código: só pode ser escrito depois do G1. A conferência é de forma. Ela fecha os atalhos óbvios (teste que não existe, arquivo vazio, teste de outra AC), e não diz se o teste prova o comportamento: isso continua com a revisão e com a contraprova (AGENTS.md, Regra 2).
 
 ### Aviso de desenho defasado (tela e arquitetura)
 

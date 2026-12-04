@@ -3,7 +3,7 @@ id: PLAN-F-SDD-TOOLING-V1
 kind: plan
 title: Plano de evolução do tooling
 parent: F-SDD-TOOLING-V1
-version: 0.3.0
+version: 0.4.0
 status: in_review
 last_updated: 2026-12-04
 ---
@@ -24,3 +24,6 @@ Levar o conceito inteiro do harness de origem, não os scripts dele: cada contro
 
 ## Terceira leitura (v0.3.0, 2026-12-04)
 O projeto de origem mediu o custo das travas e, em 2026-11-29, tirou do fim do turno o que era caro ou repetido: a cobrança virou aviso e a recusa ficou no commit, no push e na entrada. Esta leitura traz essa lição como configuração (modes), com o padrão do que foi medido lá, e fecha lacunas vistas ao adotar o template numa stack com gerenciador de pacotes: escritores do ecossistema no guard, formatador ou lint pós-edição como aviso, suíte que continua verde depois de configurar o projeto e spec de uma página. Fica fora o que é da stack: nenhuma permissão, comando ou caminho de produto vem preenchido. Verificação: make check, make test-mutations com contraprova de cada controle novo e revisão adversarial somente leitura.
+
+## Quarta leitura (v0.4.0, 2026-12-04)
+O lint só conferia que cada AC apontava um caminho: teste inexistente passava em in_review e arquivo vazio passava até em approved. O @test passa a ser evidência conferida (existe, cita a AC, tem asserção), com recusa na spec approved e aviso mais lembrete contínuo na spec ativa em in_review, porque o teste também é código e nasce depois do G1. Verificação: make check, make test-mutations com contraprova de cada conferência e revisão adversarial somente leitura.

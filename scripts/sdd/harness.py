@@ -21,7 +21,7 @@ STATE = ROOT / '.sdd'
 AUTO_LOG = STATE / 'auto-aprovado.log'
 # Each end-of-turn check and the task check of the push either blocks or warns. Only the drift blocks by default: the
 # commit and the push refuse it anyway. The others cost a turn each time and are shown to the human instead.
-MODES = dict(drift='bloqueia', reconciliacao='avisa', governanca='avisa', papeis='avisa', infra='avisa', tasks='avisa')
+MODES = dict(drift='bloqueia', reconciliacao='avisa', governanca='avisa', papeis='avisa', infra='avisa', tasks='avisa', testes='avisa')
 DEFAULTS = dict(roles={}, infra_roots=[], fences=[], long_runs=['check', 'test', 'test-integration', 'test-mutations'],
                 modes=MODES, writers=[], post_edit=[])
 INTERVENTIONS = ('deny', 'ask', 'block', 'rc2', 'recusa', 'falha', 'aponta')

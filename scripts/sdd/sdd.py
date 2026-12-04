@@ -312,7 +312,7 @@ def session_records():
     # What the end-of-turn checks have open and no line above already says (upper documents since the mark, the
     # reconciliation count): a warning that only the human saw must reach the agent of the next session too.
     for line in sync.pending():
-        if line.startswith(('Governança', 'Documentos de cima', 'Reconciliação')) or 'commits seguidos' in line:
+        if line.startswith(('Governança', 'Documentos de cima', 'Reconciliação', 'Testes da')) or 'commits seguidos' in line:
             print('- Pendente: ' + line)
     summary = harness.build_report(24)
     if summary['rodadas']:
@@ -340,11 +340,46 @@ def stop(payload):
     count = sync.reconciliation_count() if has_head() else 0
     if count >= 3:
         problems.append(('reconciliacao', f'GATILHO 12.1: {count} commits consecutivos sem specs na última hora; reconcilie antes de encerrar.'))
-    harness.stop_answer(payload, problems, ('drift', 'reconciliacao'))
+    try:
+        lacking = sync.test_pending()
+    except (ValueError, OSError) as exc:
+        lacking = [f'Testes da spec ativa não conferidos: {exc}']
+    problems += [('testes', text) for text in lacking]
+    harness.stop_answer(payload, problems, ('drift', 'reconciliacao', 'testes'))
 
 
 def has_head():
     return subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--verify', '-q', 'HEAD'], capture_output=True).returncode == 0
+
+
+AC_LINE = re.compile(r'^- \*\*(AC-[0-9]+[a-z]?)\.\*\* (.+)$', re.M)
+# What an assertion looks like across the common test libraries. A heuristic of form: it tells an empty or
+# placeholder file from a test, never whether the test proves the behaviour.
+ASSERTION = re.compile(r'assert|expect|should|verify|XCT[A-Z]|#require|\bt\.(Error|Fatal|Fail)|\.to(Be|Equal|Have|Throw|Match|Contain|Strict)', re.I)
+
+
+def ac_evidence(content, root=ROOT):
+    """What the test of each AC lacks as evidence: (ac, test path, rule, what is missing). The file must exist (R5),
+    name the AC (R6) and hold an assertion (R7). A path outside the project is refused elsewhere and skipped here."""
+    found = []
+    for ac, body in AC_LINE.findall(content):
+        for test in re.findall(r'@test:([^ )`]+)', body):
+            target = (root / test).resolve()
+            if root not in target.parents:
+                continue
+            if not target.is_file():
+                found.append((ac, test, 'R5', '@test não existe'))
+                continue
+            try:
+                text = target.read_text(errors='replace')
+            except OSError:
+                found.append((ac, test, 'R5', '@test ilegível'))
+                continue
+            if not re.search(r'(?<![A-Za-z0-9-])' + re.escape(ac) + r'(?![0-9a-z])', text):
+                found.append((ac, test, 'R6', f'o teste não cita {ac}'))
+            if not ASSERTION.search(text):
+                found.append((ac, test, 'R7', 'teste sem asserção'))
+    return found
 
 
 def lint(paths):
@@ -379,7 +414,7 @@ def lint(paths):
             for section in sections.get(kind, []):
                 require(re.search(r'^## ' + re.escape(section) + r'(?:[ .—]|$)', content, re.M), f'R2 falta seção {section}')
             if kind in ('feature_spec', 'component_spec'):
-                acs = re.findall(r'^- \*\*(AC-[0-9]+[a-z]?)\.\*\* (.+)$', content, re.M)
+                acs = AC_LINE.findall(content)
                 require(acs, 'R3 nenhuma AC')
                 require(len({ac for ac, _ in acs}) == len(acs), 'R3 AC duplicada')
                 for ac, body in acs:
@@ -388,7 +423,15 @@ def lint(paths):
                     for test in tests:
                         target = (ROOT / test).resolve()
                         require(ROOT in target.parents, 'R5 @test fora do projeto')
-                        if status == 'approved': require(target.is_file(), f'R5 @test não existe: {test}')
+                # The test is evidence, not only a path. The test is code too and is born after the G1, so the lack
+                # is refused only at approved; in review it is pointed out at every edit, in one line.
+                lacking = ac_evidence(content)
+                if status == 'approved':
+                    for ac, test, rule, what in lacking:
+                        errors.append(f'{path}: {rule} {what}: {test}' if rule == 'R5' else f'{path}: {rule} {ac}: {what}: {test}')
+                elif status == 'in_review' and lacking:
+                    listed = '; '.join(f'{ac} ({what}: {test})' for ac, test, _, what in lacking[:6])
+                    warnings.append(f'AVISO [R5] {path}: {len(lacking)} lacuna(s) na evidência de teste, que o approved recusa: {listed}')
                 section = content.split('## NEEDS_CLARIFICATION', 1)[-1].split('\n## ', 1)[0]
                 needs_open = not all(line.strip() in ('', '- nenhum', '- none') for line in section.splitlines())
                 if status == 'approved':

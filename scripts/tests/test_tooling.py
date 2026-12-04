@@ -223,7 +223,58 @@ class Tooling(RepoCase):
         pristine = self.root.parent / 'pristine'
         for folder in ('scripts', '.claude', '.specs'):
             shutil.copytree(SOURCE / folder, pristine / folder, ignore=shutil.ignore_patterns('__pycache__'))
+        # The copy is put back in the distributed state: this suite also runs inside a project that finished its bootstrap.
+        product = pristine / '.specs/product/product-spec.md'
+        product.write_text(product.read_text().replace('bootstrap: complete', 'bootstrap: pending'))
+        (pristine / '.claude/deploy-stage.json').unlink(missing_ok=True)
         (pristine / '.claude/harness.json').write_text(json.dumps(dict(roles=dict(design=dict(paths=['apps/web/src'])), infra_roots=[], fences=[])))
         result = self.run_cmd(['python3', '-m', 'unittest', 'test_harness.Harness.test_distributed_configuration_is_inert_and_valid'], cwd=pristine / 'scripts/tests', env=env, ok=False)
         self.assertNotEqual(result.returncode, 0)
+
+    def test_ac_test_is_checked_as_evidence(self):
+        """AC-22: the test of an AC must exist, name the AC and assert; refused at approved, pointed out in review."""
+        spec = self.root / '.specs/features/F-EXAMPLE-V1/spec.md'
+        test = self.root / 'tests/example.py'
+        lint = lambda ok=True: self.run_script('scripts/sdd/spec-lint.sh', str(spec), ok=ok)
+        good = test.read_text()
+        cases = [  # (content of the test file or None for a missing file, what the lint must say)
+            (None, 'R5 @test não existe'),
+            ('', 'R6 AC-1: o teste não cita AC-1'),
+            ('', 'R7 AC-1: teste sem asserção'),
+            ('# AC-1\npass\n', 'R7 AC-1: teste sem asserção'),
+            ('def test():\n    assert True\n', 'R6 AC-1: o teste não cita AC-1'),
+            ('def test():  # AC-10 and AC-1b\n    assert True\n', 'R6 AC-1: o teste não cita AC-1'),  # another AC is not this one
+        ]
+        for content, message in cases:
+            test.unlink(missing_ok=True)
+            if content is not None: test.write_text(content)
+            spec.write_text(feature(status='approved'))
+            result = lint(ok=False)
+            self.assertNotEqual(result.returncode, 0, message)
+            self.assertIn(message, result.stderr)
+            # In review the same lack never fails the edit: the test is written after the G1. It is pointed out.
+            spec.write_text(feature(status='in_review'))
+            result = lint()
+            self.assertIn('AVISO [R5]', result.stdout, message)
+            self.assertIn('AC-1 (', result.stdout)
+            spec.write_text(feature(status='draft'))
+            self.assertNotIn('AVISO', lint().stdout)
+        # Evidence in the forms of other test libraries passes; the check is of form and says so nowhere as proof.
+        for content in (good, "it('AC-1 soma', () => { expect(1 + 1).toBe(2); });\n", 'func TestSoma(t *testing.T) { // AC-1\n  if 1+1 != 2 { t.Fatal("x") }\n}\n', '// AC-1\nXCTAssertEqual(1 + 1, 2)\n'):
+            test.write_text(content)
+            spec.write_text(feature(status='approved'))
+            self.assertNotIn('AVISO', lint().stdout)
+        # Two ACs on one file: each must be named.
+        spec.write_text(feature(status='approved').replace('- **AC-1.** Works. @test:tests/example.py', '- **AC-1.** Works. @test:tests/example.py\n- **AC-2.** Fails well. @test:tests/example.py'))
+        self.assertIn('R6 AC-2: o teste não cita AC-2', lint(ok=False).stderr)
+        test.write_text(good + '# AC-2\n')
+        lint()
+        # The commit refuses an approved spec whose test lost its evidence (the staged snapshot is what is read).
+        self.baseline()
+        self.install()
+        test.write_text('pass\n')
+        self.git('add', 'tests/example.py')
+        refused = self.git('commit', '-qm', 'test: empty', ok=False)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn('R6 AC-1', refused.stdout + refused.stderr)
 

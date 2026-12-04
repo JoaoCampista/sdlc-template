@@ -10,7 +10,7 @@ A stack do produto é definida em ADR-002 e Constitution §2 no bootstrap. As de
 Não crie um framework sobre uma SDK madura. Abstração nova precisa resolver uma necessidade demonstrada; “não quero acoplar” não basta. Conversão necessária entre persistência e contrato de transporte não é, por si, um antipadrão.
 
 ## Regra 2 — Teste efeitos observáveis
-Testes seguem ACs e comportamento. Dublês devem reproduzir recusas e saídas que a implementação trata. Um grep por uma chave ou a existência de um arquivo não prova o efeito. Para controles críticos, retire ou altere o controle numa cópia: o teste precisa falhar pelo motivo esperado.
+Testes seguem ACs e comportamento: o teste de cada AC existe, cita o identificador dela e tem asserção (o lint confere a forma, recusa em approved e lembra a cada pedido em in_review; a prova do efeito é da revisão). Dublês devem reproduzir recusas e saídas que a implementação trata. Um grep por uma chave ou a existência de um arquivo não prova o efeito. Para controles críticos, retire ou altere o controle numa cópia: o teste precisa falhar pelo motivo esperado.
 
 ## Regra 3 — Evite decisões circulares
 “O código depende disso” não justifica uma decisão que criou essa dependência. Confronte alternativas e custo real.
@@ -94,7 +94,7 @@ Contagens são derivadas, não copiadas de outro relatório. Registre commit, co
 
 ## Regra 12 — Feche o ciclo
 - Três commits consecutivos na última hora sem .specs disparam reconciliação (heurística inclui docs e qualquer subsistema). Atualize tasks no commit da AC; não faça commit cosmético só para calar o aviso.
-- **Bloqueia ou avisa (modes em .claude/harness.json).** O Stop bloqueia o drift uma vez; o pre-commit e o pre-push o recusam em qualquer modo. As outras cobranças (reconciliação, governança, papéis, infra, e as tasks no push) avisam por padrão, e o aviso não se cala: o humano o vê em toda parada enquanto a pendência existe, e o agente o recebe a cada pedido (prompt-reminder.sh) e no bloco de cada sessão. O projeto que quiser a trava declara `bloqueia` no modo; aí o mesmo achado bloqueia uma vez e depois só informa, também nos turnos seguintes. Aviso não transforma pendência em conclusão: trate no mesmo marco, ou diga ao humano por que não. Lápide (2026-12-04): até a v0.2.0 todas bloqueavam o fim do turno; o projeto de origem mediu o custo e rebaixou a aviso em 2026-11-29.
+- **Bloqueia ou avisa (modes em .claude/harness.json).** O Stop bloqueia o drift uma vez; o pre-commit e o pre-push o recusam em qualquer modo. As outras cobranças (reconciliação, governança, papéis, infra, a evidência de teste da spec ativa, e as tasks no push) avisam por padrão, e o aviso não se cala: o humano o vê em toda parada enquanto a pendência existe, e o agente o recebe a cada pedido (prompt-reminder.sh) e no bloco de cada sessão. O projeto que quiser a trava declara `bloqueia` no modo; aí o mesmo achado bloqueia uma vez e depois só informa, também nos turnos seguintes. Aviso não transforma pendência em conclusão: trate no mesmo marco, ou diga ao humano por que não. Lápide (2026-12-04): até a v0.2.0 todas bloqueavam o fim do turno; o projeto de origem mediu o custo e rebaixou a aviso em 2026-11-29.
 - Autonomia vale para o escopo autorizado. G0/G1/G2 já autorizados não devem ser perguntados de novo. Não atribua “approved” ou aceite final ao humano sem evidência desse aceite.
 - Fechamento, incidente, smoke e refresh relevante geram postmortem com spec gap, convenção descoberta e pendências com dono.
 - Convenção repetida vira DS com teste/enforcement no mesmo commit.
