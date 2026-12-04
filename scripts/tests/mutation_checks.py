@@ -53,6 +53,13 @@ CASES = [
     ('every package command is a writer', '.claude/hooks/guard.py', "    if subs and plain and plain[0] in subs:", "    if subs and plain:", 'test_hooks.Hooks.test_ecosystem_writers_need_a_spec_and_readers_pass'),
     ('post-edit runs on free files', '.claude/hooks/post_code_edit.py', "    if kind != 'code' or not path.is_file():", "    if not path.is_file():", 'test_harness.Harness.test_post_edit_adapter_only_warns'),
     ('post-edit failure is silent', '.claude/hooks/post_code_edit.py', "        if code:\n            found.append", "        if False:\n            found.append", 'test_harness.Harness.test_post_edit_adapter_only_warns'),
+    ('happy path only is not pointed out', 'scripts/sdd/sdd.py', "                    if not any(LIMIT.search(", "                    if False and not any(LIMIT.search(", 'test_tooling.Tooling.test_spec_depth_is_pointed_out'),
+    ('test file name counts as what the AC says', 'scripts/sdd/sdd.py', "LIMIT.search(re.sub(r'@test:\\S+', '', body))", "LIMIT.search(body)", 'test_tooling.Tooling.test_spec_depth_is_pointed_out'),
+    ('stray AC is not pointed out', 'scripts/sdd/sdd.py', "                    if strays:\n                        listed", "                    if False:\n                        listed", 'test_tooling.Tooling.test_spec_depth_is_pointed_out'),
+    ('shared test file is a stranger', 'scripts/sdd/sdd.py', "        known = acs | owners.get(test, set())", "        known = acs", 'test_tooling.Tooling.test_spec_depth_is_pointed_out'),
+    ('depth is asked before the G1 and after the acceptance', 'scripts/sdd/sdd.py', "                if status == 'in_review':\n                    strays", "                if True:\n                    strays", 'test_tooling.Tooling.test_spec_depth_is_pointed_out'),
+    ('design guidance counts as a state', 'scripts/sdd/sdd.py', "    text = '\\n'.join(table[1:] + items)  # the first row of a table is its header", "    text = section", 'test_tooling.Tooling.test_spec_depth_is_pointed_out'),
+    ('design without states is silent', 'scripts/sdd/sdd.py', "                    if absent:\n                        warnings.append(f'AVISO [R9]", "                    if False:\n                        warnings.append(f'AVISO [R9]", 'test_tooling.Tooling.test_spec_depth_is_pointed_out'),
     ('stop-seen is free to write', '.claude/hooks/guard.py', "'.sdd/infra-check-seen', '.sdd/stop-seen')", "'.sdd/infra-check-seen')", 'test_team.Team.test_same_finding_blocks_once_across_turns'),
 ]
 for name, file, before, after, test in CASES:

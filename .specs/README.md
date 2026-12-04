@@ -17,6 +17,7 @@ R2 seções literais — F-/C-: `## WHAT/HOW`, `## User Stories`, `## Acceptance
 R3 ≥1 AC no formato `- **AC-N.** … @test:<path>` ·
 R4 sem `NEEDS_CLARIFICATION` aberto quando `status: approved` ·
 R5 `@test:` aponta para arquivo existente · R6 o teste cita a AC · R7 o teste tem asserção (R5 a R7: nada em draft, aviso em in_review, erro em approved).
+Avisos de profundidade, só em in_review e nunca recusa: R8 o teste cita AC que nenhuma spec que o aponta tem · R9 design aplicável sem linha para carregamento, vazio ou erro · R10 nenhuma AC fala de erro, recusa ou limite.
 
 Fluxo: copie `_TEMPLATE`, renomeie, preencha, `scripts/sdd/spec-lint.sh <spec>`, `scripts/sdd/spec-index.sh`, gate G1 (humano aprova),
 `status: in_review`, `echo F-ID > .sdd/active-spec`, só então código. `spec_hash: pending` no frontmatter é placeholder — o índice é a verdade; `risk_tier` é informativo. `design.md` usa kind design, parent da feature e applicable true/false; UI exige estado e evidências. F-SDD-TOOLING-V1 descreve o mecanismo, não o produto do bootstrap.

@@ -25,7 +25,7 @@ status_history:
 ### WHAT
 <três linhas: o que a pessoa passa a ver ou a conseguir fazer>
 ### HOW
-<só o que não é óbvio: o contrato novo, a decisão que alguém erraria, o que fica de fora de propósito; "sem ADR" quando segue padrão já decidido>
+<só o que não é óbvio: o contrato novo, as decisões que alguém erraria (normalização, onde se valida, limites, tempo e fuso, de onde vem a configuração, a fonte única de cada texto de tela), o que fica de fora de propósito; "sem ADR" quando segue padrão já decidido>
 
 ## Fatias
 Cada fatia cabe em poucas horas, entra sozinha e deixa o sistema funcionando. A primeira é o caminho mais curto que
@@ -44,6 +44,8 @@ alguém consegue ver.
 - **AC-2.** <erro/limite> @test:<path do teste na convenção da stack>
 
 > O teste de cada AC cita o identificador dela (`AC-1` num comentário, docstring ou título do caso; `AC_1` num nome de função também conta) e tem asserção: o lint confere. O `@test:` é o caminho do arquivo.
+
+> Antes do G1: cada resposta e cada erro do contrato tem a sua AC; cada AC diz o efeito e o que não pode mudar; a AC provada por conferência visual, e não por teste, diz isso e aponta o design.md. Comportamento que o teste cobre sem AC é lacuna desta lista.
 
 ## Risks
 <um a três, numa linha cada, com a mitigação>

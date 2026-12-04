@@ -11,5 +11,5 @@ allowed-tools: Read, Write, Edit, Glob, Grep, Bash(bash scripts/sdd/*), Bash(git
 4. Plan descreve arquivos, contratos e ordem; tasks ligam AC, dependência e evidência; risks registra riscos reais com mitigação (não invente três para cumprir contagem).
 5. UI exige design.md com cada estado/variante, referência visual, componentes, texto, foco/acessibilidade e plano de evidências. Sem UI: não aplicabilidade explícita; componente sem UI não precisa desse arquivo.
 6. Decisão transversal nova → /adr-new. Seguir padrão já decidido não exige ADR por endpoint/DTO/tabela.
-7. `make sdd`; apresente contrato e premissas para G1 quando ainda não autorizado. Autorização existente para o mesmo escopo persiste. Registre sua origem no status_history; não atribua aceite final.
+7. Antes do G1, passe o checklist de profundidade de .claude/rules/specs.md ("Pronta para o G1"): a spec vai ao humano quando quem implementa não precisa decidir comportamento. `make sdd`; apresente contrato e premissas para G1 quando ainda não autorizado. Autorização existente para o mesmo escopo persiste. Registre sua origem no status_history; não atribua aceite final.
 8. G1 → in_review; grave ID em .sdd/active-spec. Commit lógico com índice. Siga CLAUDE.md: implementação, testes, revisão, evidência, postmortem e limpar spec ativa. approved só com aceite final registrado.

@@ -94,7 +94,8 @@ class Team(RepoCase):
         result = self.hook('post-spec-edit.sh', dict(cwd=str(self.root), tool_input=dict(file_path=str(self.spec))))
         self.assertIn('AVISO [R4]', json.loads(result.stdout)['hookSpecificOutput']['additionalContext'])
         self.assertIn('1 NEEDS_CLARIFICATION aberta', self.hook('session-start.sh', {}).stdout)
-        self.spec.write_text(feature())
+        # Nothing open, nothing said: the AC names what goes wrong, so the depth warning (AC-23) has nothing to say either.
+        self.spec.write_text(feature().replace('Works.', 'Works, and refuses what is wrong.'))
         self.assertEqual(json.loads(self.hook('post-spec-edit.sh', dict(cwd=str(self.root), tool_input=dict(file_path=str(self.spec)))).stdout), {})
 
     def agent(self, event, role, call='toolu_1', response=None, **extra):

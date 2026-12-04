@@ -3,7 +3,7 @@ id: PLAN-F-SDD-TOOLING-V1
 kind: plan
 title: Plano de evolução do tooling
 parent: F-SDD-TOOLING-V1
-version: 0.4.0
+version: 0.5.0
 status: in_review
 last_updated: 2026-12-04
 ---
@@ -27,3 +27,6 @@ O projeto de origem mediu o custo das travas e, em 2026-11-29, tirou do fim do t
 
 ## Quarta leitura (v0.4.0, 2026-12-04)
 O lint só conferia que cada AC apontava um caminho: teste inexistente passava em in_review e arquivo vazio passava até em approved. O @test passa a ser evidência conferida (existe, cita a AC, tem asserção), com recusa na spec approved e aviso mais lembrete contínuo na spec ativa em in_review, porque o teste também é código e nasce depois do G1. Verificação: make check, make test-mutations com contraprova de cada conferência e revisão adversarial somente leitura.
+
+## Quinta leitura (v0.5.0, 2026-12-04)
+Um ensaio de ponta a ponta (spec, tela, back, front e testes de uma feature pequena) mostrou onde a spec ficou rasa: o construtor decidiu comportamento que a spec não dizia, testou resposta sem AC própria e inventou estados de tela que o design não cobria. A resposta tem três partes: um critério de pronta para o G1, escrito na lei e num checklist curto; o relato das decisões tomadas sem a spec, que volta à spec; e três avisos do lint para o que é barato de ver (R8, R9, R10), só em in_review e sem recusa, porque são heurísticas. Não muda a Constitution: a §7 lista o que o lint rejeita, e estes só avisam.

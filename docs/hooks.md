@@ -68,6 +68,18 @@ No modo `testes: bloqueia`, o texto da pendência lista as lacunas; cada AC reso
 
 **Ao atualizar um projeto que já tem specs approved:** a partir desta versão o commit e o push recusam a spec approved cujo teste não cita a AC ou não tem asserção reconhecida, e uma só delas recusa todo commit. Antes de atualizar, rode `bash scripts/sdd/spec-lint-all.sh` com os scripts novos e acrescente a citação da AC nos testes apontados (um comentário basta); se a biblioteca de testes não for reconhecida, declare `assertions`.
 
+### Profundidade da spec (avisos na spec in_review)
+
+A spec está pronta para o G1 quando quem implementa não precisa decidir comportamento (AGENTS.md, Regra 6). O lint aponta três sinais baratos de spec rasa. São avisos, nunca recusa, e só falam na spec `in_review` (o do design fala enquanto ele for aplicável):
+
+| Aviso | O que ele vê | O que fazer |
+|---|---|---|
+| R8 | O teste apontado por uma AC cita uma AC que nenhuma spec que aponta para ele tem | Rótulo errado: corrija. Comportamento testado sem AC: acrescente a AC |
+| R9 | O design.md aplicável não tem linha, na seção Estado por estado, para carregamento, vazio ou erro | Descreva o estado, ou escreva "não se aplica" com o motivo |
+| R10 | Nenhuma AC da spec fala de erro, recusa ou limite | Escreva as ACs do que dá errado; só o caminho feliz está descrito |
+
+São heurísticas de forma. O R8 conta como citação qualquer texto do arquivo de teste com cara de AC, inclusive dado de fixture, e não vê o rótulo emprestado de uma AC que existe. O R10 procura palavras (erro, recusa, limite, não, sem, 4xx e parecidas, em português e inglês) e se satisfaz com uma. O R9 lê as linhas da tabela e os itens de lista, não o parágrafo de orientação do modelo. O que eles não veem é do checklist de .claude/rules/specs.md e da revisão.
+
 ### Aviso de desenho defasado (tela e arquitetura)
 
 Liste em roles os caminhos cujo desenho cada papel mantém. Quando eles mudam depois do último pedido ao subagente, o fim do turno avisa "MUDOU sem o design" (ou o arquiteto) com o pedido a fazer, o lembrete volta a cada pedido e o bloco da sessão repete em "Desenho atrasado", até o subagente ser chamado. Depois do bootstrap, a sessão também acusa o papel sem caminhos, porque o aviso dele está desligado.
