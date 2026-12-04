@@ -2,7 +2,7 @@ import json
 import os
 from pathlib import Path
 import shutil
-from support import RepoCase, SOURCE, feature
+from support import EVIDENCE, RepoCase, SOURCE, feature
 
 
 class Tooling(RepoCase):
@@ -243,7 +243,7 @@ class Tooling(RepoCase):
             ('', 'R7 AC-1: teste sem asserção'),
             ('# AC-1\npass\n', 'R7 AC-1: teste sem asserção'),
             ('def test():\n    assert True\n', 'R6 AC-1: o teste não cita AC-1'),
-            ('def test():  # AC-10 and AC-1b\n    assert True\n', 'R6 AC-1: o teste não cita AC-1'),  # another AC is not this one
+            ('def test():  # AC-10 and AC-' + '1b\n    assert True\n', 'R6 AC-1: o teste não cita AC-1'),  # another AC is not this one (split so this file names no AC the spec lacks)
             ('def test():  # TAC-1, XAC_1\n    assert True\n', 'R6 AC-1: o teste não cita AC-1'),  # nor a longer word that ends like it
             ('# AC-1\n# TODO: assert the total later\n// expect(total) soon\n', 'R7 AC-1: teste sem asserção'),  # a reminder in a comment is not a test
             ('AC-1: this file should verify the total someday.\n', 'R7 AC-1: teste sem asserção'),  # nor is prose
@@ -311,4 +311,60 @@ class Tooling(RepoCase):
         pushed = self.run_script('scripts/sdd/git-pre-push.sh', data=f'refs/heads/main {head} refs/heads/main {zeros}\n', ok=False)
         self.assertNotEqual(pushed.returncode, 0)
         self.assertIn('R6 AC-1', pushed.stdout + pushed.stderr)
+
+    def test_spec_depth_is_pointed_out(self):
+        """AC-23: in review the lint points out a spec with only the happy path, a test that names an AC no spec has
+        and a design that skips a state; it is a warning, never a refusal, and says nothing in draft or approved."""
+        spec = self.root / '.specs/features/F-EXAMPLE-V1/spec.md'
+        test = self.root / 'tests/example.py'
+        lint = lambda path=spec: self.run_script('scripts/sdd/spec-lint.sh', str(path)).stdout
+        one = '- **AC-1.** Works. @test:tests/example.py'
+        both = feature().replace(one, one + '\n- **AC-2.** A wrong word is refused and nothing is saved. @test:tests/example.py')
+        # Only the happy path (R10).
+        self.assertIn('AVISO [R10]', lint())
+        (self.root / 'tests/error.py').write_text(EVIDENCE)
+        spec.write_text(feature().replace('tests/example.py', 'tests/error.py'))
+        self.assertIn('AVISO [R10]', lint())  # the name of the test file is not what the AC says
+        for status in ('draft', 'approved'):  # before the G1 nothing is asked; after the acceptance it is late
+            spec.write_text(feature(status=status))
+            self.assertNotIn('AVISO', lint())
+        spec.write_text(both)
+        test.write_text(EVIDENCE + '# AC-2\n')
+        self.assertNotIn('AVISO', lint())
+        # A test that names an AC no spec pointing at it has (R8).
+        test.write_text(EVIDENCE + '# AC-2\n# AC-7: the list starts empty\ndef test_ac_' + '12b(): assert True\n')  # split, like above
+        told = lint()
+        self.assertIn('AVISO [R8]', told)
+        self.assertIn('tests/example.py (AC-7, AC-' + '12b)', told)
+        for status in ('draft', 'approved'):
+            spec.write_text(both.replace('status: in_review', f'status: {status}'))
+            self.assertNotIn('AVISO', lint())
+        spec.write_text(both)
+        other = self.root / '.specs/features/F-OTHER-V1'
+        other.mkdir()
+        (other / 'spec.md').write_text(feature('F-OTHER-V1').replace('- **AC-1.** Works.', '- **AC-7.** Fails well when the list is empty. @test:tests/example.py\n- **AC-' + '12b.** Refuses the rest.'))
+        self.assertNotIn('AVISO', lint())  # a file two specs point at is a stranger to neither
+        self.assertNotIn('AVISO', lint(other / 'spec.md'))
+        # At the edit the agent hears it, as with the other warnings.
+        spec.write_text(feature())
+        test.write_text(EVIDENCE)
+        heard = self.hook('post-spec-edit.sh', dict(cwd=str(self.root), tool_input=dict(file_path=str(spec)))).stdout
+        self.assertEqual(heard.count('AVISO [R10]'), 1)
+        # A design that skips a state (R9): the guidance paragraph of the template names them all and does not count.
+        import re
+        template = (SOURCE / '.specs/features/_TEMPLATE/design.md').read_text().replace('<DOMINIO>', 'EXAMPLE').replace('<YYYY-MM-DD>', '2026-10-26')
+        template = re.sub(r'<[^>]+>', 'example', template)
+        row = '| example | example | example | example | example | example |'
+        self.assertIn(row, template)
+        self.assertRegex(template.split('## Estado por estado', 1)[1].split('\n## ', 1)[0], 'carregamento.*vazio.*erro')
+        design = self.root / '.specs/features/F-EXAMPLE-V1/design.md'
+        design.write_text(template)
+        self.assertIn('AVISO [R9]', lint(design))
+        self.assertIn('sem linha para: carregamento, vazio, erro', lint(design))
+        design.write_text(template.replace(row, '| Carregando | web | ref | Aviso | Aguarde | foco |\n| Erro do servidor | web | ref | Aviso | Tente de novo | foco |'))
+        self.assertIn('sem linha para: vazio;', lint(design))
+        design.write_text(template.replace(row, '| Carregando | web | ref | Aviso | Aguarde | foco |\n| Erro do servidor | web | ref | Aviso | Tente de novo | foco |\n\n- Vazio: não se aplica, a tela sempre tem o formulário.'))
+        self.assertNotIn('AVISO', lint(design))
+        design.write_text(template.replace('applicable: true', 'applicable: false'))
+        self.assertNotIn('AVISO', lint(design))
 

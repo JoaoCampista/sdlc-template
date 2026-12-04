@@ -3,7 +3,7 @@ id: TASKS-F-SDD-TOOLING-V1
 kind: tasks
 title: Tarefas de evolução do tooling
 parent: F-SDD-TOOLING-V1
-version: 0.4.0
+version: 0.5.0
 status: in_review
 last_updated: 2026-12-04
 ---
@@ -26,6 +26,7 @@ last_updated: 2026-12-04
 | T-014 | Adaptador pós-edição | AC-20 | done | scripts/tests/test_harness.py (fim da saída, segredo, teto com filhos); contraprovas |
 | T-015 | Adoção: suíte de projeto configurado, marcas, papéis na sessão, spec de uma página, guias | AC-21 | done | scripts/tests/test_tooling.py (inclusive os testes de distribuição contra uma cópia configurada), test_team.py; docs/hooks.md |
 | T-016 | O teste de cada AC conferido como evidência: existe, cita a AC, tem asserção | AC-22 | done | scripts/tests/test_tooling.py (lint, edição, commit e push), test_team.py (lembrete a cada pedido, sessão e fim do turno); contraprovas em mutation_checks.py |
+| T-017 | Profundidade da spec: critério de pronta para o G1, relato das decisões sem a spec, avisos R8, R9 e R10 | AC-23 | done | scripts/tests/test_tooling.py (os três avisos, draft e approved calados, arquivo de duas specs, edição); contraprovas em mutation_checks.py; AGENTS.md, CLAUDE.md, .claude/rules/specs.md, modelos, docs/hooks.md |
 
 Validação do integrador em 2026-10-26: make check (24 testes), make test-mutations (4 contraprovas), make doctor e revisão adversarial independente após correções. Smoke automático do Claude e CI remota são limites registrados no postmortem.
 

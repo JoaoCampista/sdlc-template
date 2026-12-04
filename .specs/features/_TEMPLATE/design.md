@@ -30,6 +30,8 @@ Uma linha por estado e variante relevante; incluir inicial, carregamento, sucess
 |---|---|---|---|---|---|
 | <estado> | <variante> | <link> | <componentes> | <texto> | <comportamento> |
 
+Carregamento, vazio e erro têm linha própria, ou um item dizendo "não se aplica" com o motivo: o lint aponta o que faltar (R9). Diga também o que o construtor não deve inventar: tamanho e cor de cada texto, foco de teclado, fuso de datas e horas.
+
 ## Diferenças conhecidas
 | Diferença spec × referência | Decisão / fonte vencedora | Responsável | Status |
 |---|---|---|---|

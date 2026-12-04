@@ -30,6 +30,8 @@ status_history:
 
 > O teste de cada AC cita o identificador dela (`AC-1` num comentário, docstring ou título do caso; `AC_1` num nome de função também conta) e tem asserção: o lint confere.
 
+> Antes do G1: cada resposta e cada erro do contrato tem a sua AC; cada AC diz o efeito e o que não pode mudar; a AC provada por conferência visual, e não por teste, diz isso e aponta o design.md. Comportamento que o teste cobre sem AC é lacuna desta lista.
+
 ## NFRs
 Herdados da Constitution §3.
 

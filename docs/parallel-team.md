@@ -52,7 +52,7 @@ As de CLAUDE.md e AGENTS.md valem. Destaco:
 - **O que não é seu.** Sem commit, push, `git add` nem `.sdd/`. Não edite `.specs/`, `.claude/`, `scripts/sdd/` nem `.github/`. Lacuna de spec vai ao relatório, com a linha.
 - **Operação.** Nenhum deploy, apply ou comando de nuvem. Nada de janela ou simulador se o humano está usando a máquina.
 - **O que rodar.** As suítes herméticas que tocou, o lint, `make junction-check` e as travas que o pedido cita, com a saída num arquivo. Nada de `make check` inteiro nem da integração completa: são do marco. Falha que só aponta arquivo fora da sua lista vai ao relatório, sem conserto.
-- **Ritmo.** Trabalhe direto: decida como sênior e registre a decisão no relatório. Comando negado pelo guard: siga sem aquele passo e deixe o pedido no relatório.
+- **Ritmo.** Trabalhe direto: decida como sênior e registre a decisão no relatório, numa lista de decisões tomadas sem a spec, que a sessão principal leva de volta à spec. Comando negado pelo guard: siga sem aquele passo e deixe o pedido no relatório.
 
 ### Pronto quando
 - cada AC do pedido tem um caso que falha sem a linha que a implementa; nas paredes (autorização, cripto, trava, guard), a mutação feita e desfeita;

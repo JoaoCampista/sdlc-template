@@ -122,5 +122,6 @@ O projeto de origem mediu o harness e mudou de modo de trabalhar em 2026-11-29. 
 - **Spec de uma página e fatias pequenas.** A feature que cabe numa tela não precisa de cinco arquivos.
 
 - **O teste de cada AC é evidência conferida (v0.4.0).** Apontar um caminho não bastava: teste inexistente passava em revisão e arquivo vazio passava até aprovado. O lint passou a ler o arquivo (existe, cita a AC, tem asserção). Limite: é forma; a prova do efeito segue com a revisão.
+- **Profundidade da spec (v0.5.0).** Num ensaio de ponta a ponta o código saiu certo, mas o construtor decidiu sozinho o que era da spec: a normalização de um campo, o estado de carregando, o fuso de uma hora, e testou comportamento sem AC própria. A spec passou a ter um critério de pronta para o G1, o construtor relata as decisões tomadas sem ela, e o lint aponta três sinais baratos (R8, R9, R10). Limite: os avisos são heurísticas; a profundidade é da leitura.
 
 Não veio: a porta de entrada com teto, as camadas de teste e a noite. São fluxo de um time com várias mãos e dependem dos comandos da stack; o `make junction-check` é o ponto de partida.
