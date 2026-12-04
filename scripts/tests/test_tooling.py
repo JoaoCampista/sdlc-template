@@ -244,6 +244,10 @@ class Tooling(RepoCase):
             ('# AC-1\npass\n', 'R7 AC-1: teste sem asserção'),
             ('def test():\n    assert True\n', 'R6 AC-1: o teste não cita AC-1'),
             ('def test():  # AC-10 and AC-1b\n    assert True\n', 'R6 AC-1: o teste não cita AC-1'),  # another AC is not this one
+            ('def test():  # TAC-1, XAC_1\n    assert True\n', 'R6 AC-1: o teste não cita AC-1'),  # nor a longer word that ends like it
+            ('# AC-1\n# TODO: assert the total later\n// expect(total) soon\n', 'R7 AC-1: teste sem asserção'),  # a reminder in a comment is not a test
+            ('AC-1: this file should verify the total someday.\n', 'R7 AC-1: teste sem asserção'),  # nor is prose
+            ('x' * 2_100_000 + good, 'R6 AC-1: o teste não cita AC-1'),  # read up to a limit, never whole: what lies beyond is not evidence
         ]
         for content, message in cases:
             test.unlink(missing_ok=True)
@@ -260,10 +264,32 @@ class Tooling(RepoCase):
             spec.write_text(feature(status='draft'))
             self.assertNotIn('AVISO', lint().stdout)
         # Evidence in the forms of other test libraries passes; the check is of form and says so nowhere as proof.
-        for content in (good, "it('AC-1 soma', () => { expect(1 + 1).toBe(2); });\n", 'func TestSoma(t *testing.T) { // AC-1\n  if 1+1 != 2 { t.Fatal("x") }\n}\n', '// AC-1\nXCTAssertEqual(1 + 1, 2)\n'):
+        forms = (good, "it('AC-1 soma', () => { expect(1 + 1).toBe(2); });\n", 'func TestSoma(t *testing.T) { // AC-1\n  if 1+1 != 2 { t.Fatal("x") }\n}\n', '// AC-1\nXCTAssertEqual(1 + 1, 2)\n',
+                 'def test_AC_1_soma():\n    assert 1 + 1 == 2\n', 'def test_ac_1():\n    with pytest.raises(ValueError):\n        soma()\n',  # a function name cannot carry the hyphen
+                 '# AC-1\nrequire.NoError(t, err)\n', '@test "AC-1 soma" {\n  [ "$status" -eq 0 ]\n}\n', '# AC-1\n  refute soma()\n', '// AC-1\n  #expect(soma() == 2)\n')
+        for content in forms:
             test.write_text(content)
             spec.write_text(feature(status='approved'))
             self.assertNotIn('AVISO', lint().stdout)
+        # A case suffix is not the path; the project names its own assertion; a broken configuration opens no door.
+        test.write_text('# AC-1\ncheck_that(total, 2)\n')
+        spec.write_text(feature(status='approved').replace('@test:tests/example.py', '@test:tests/example.py::test_works'))
+        self.assertIn('R7 AC-1: teste sem asserção: tests/example.py', lint(ok=False).stderr)
+        self.harness_config(assertions=[r'\bcheck_that\('])
+        lint()
+        (self.root / '.claude/harness.json').write_text(json.dumps(dict(assertions=['('])))
+        self.assertIn('R7 AC-1', lint(ok=False).stderr)
+        self.harness_config()
+        test.write_text(good)
+        # At the edit the agent is told once, not once per script that lints.
+        spec.write_text(feature(status='in_review'))
+        test.unlink()
+        told = self.hook('post-spec-edit.sh', dict(cwd=str(self.root), tool_input=dict(file_path=str(spec)))).stdout
+        self.assertEqual(told.count('AVISO [R5]'), 1)
+        self.assertIn('AC-1 (R5 @test não existe: tests/example.py)', told)
+        for word in ('prova', 'provad', 'cobert'):  # form only: nothing claims the test proves the AC
+            self.assertNotIn(word, told.lower())
+        test.write_text(good)
         # Two ACs on one file: each must be named.
         spec.write_text(feature(status='approved').replace('- **AC-1.** Works. @test:tests/example.py', '- **AC-1.** Works. @test:tests/example.py\n- **AC-2.** Fails well. @test:tests/example.py'))
         self.assertIn('R6 AC-2: o teste não cita AC-2', lint(ok=False).stderr)
@@ -277,4 +303,12 @@ class Tooling(RepoCase):
         refused = self.git('commit', '-qm', 'test: empty', ok=False)
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn('R6 AC-1', refused.stdout + refused.stderr)
+        # The push refuses it too: what is read is the revision being sent, not the disk.
+        self.git('reset', '-q')
+        self.git('commit', '-qnm', 'test: empty', 'tests/example.py')
+        test.write_text(good)  # the disk is fine again; the commit is not
+        head, zeros = self.git('rev-parse', 'HEAD').stdout.strip(), '0' * 40
+        pushed = self.run_script('scripts/sdd/git-pre-push.sh', data=f'refs/heads/main {head} refs/heads/main {zeros}\n', ok=False)
+        self.assertNotEqual(pushed.returncode, 0)
+        self.assertIn('R6 AC-1', pushed.stdout + pushed.stderr)
 

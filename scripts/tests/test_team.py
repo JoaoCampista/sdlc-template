@@ -416,7 +416,7 @@ class Team(RepoCase):
         example.unlink()
         for output in (prompt(), self.hook('session-start.sh', {}).stdout, json.loads(self.hook('stop-check.sh', {}).stdout).get('systemMessage', '')):
             self.assertIn('Testes da F-EXAMPLE-V1: 1 lacuna(s)', output)
-            self.assertIn('AC-1 (@test não existe: tests/example.py)', output)
+            self.assertIn('AC-1 (R5 @test não existe: tests/example.py)', output)
         example.write_text('pass\n')
         self.assertIn('2 lacuna(s)', prompt())  # exists, but neither names the AC nor asserts
         # The project may make it a lock: it blocks once, like the other modes.
@@ -430,4 +430,7 @@ class Team(RepoCase):
             self.assertNotIn('Testes da', prompt(), status)
         (self.root / '.sdd/active-spec').write_text('F-MISSING-V1')
         self.assertIn('não conferido', prompt())  # an active spec that cannot be read is said, never dropped
+        # At the end of the turn what could not be checked blocks, also in the mode that only warns.
+        self.reindex()  # no drift left: the only thing to say is the spec that could not be read
+        self.assertIn('TESTES DA SPEC ATIVA NÃO CONFERIDOS', self.stop('stop-check.sh')[0])
 

@@ -19,6 +19,7 @@ try:
                 print(result.stdout + result.stderr, file=sys.stderr)
                 sys.exit(2)
             warnings += [line for line in result.stdout.splitlines() if line.startswith('AVISO [')]
+    warnings = list(dict.fromkeys(warnings))  # the lint of the file and the index both say it: once is enough
     if warnings:
         # The warning reaches the agent at the edit, not only at the end of the feature.
         print(json.dumps(dict(hookSpecificOutput=dict(hookEventName='PostToolUse', additionalContext='spec-lint: ' + ' '.join(warnings))), ensure_ascii=False))

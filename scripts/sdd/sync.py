@@ -278,7 +278,7 @@ def test_pending():
     lacking = sdd.ac_evidence(spec.read_text())
     if not lacking:
         return []
-    listed = '; '.join(f'{ac} ({what}: {test})' for ac, test, _, what in lacking[:5])
+    listed = '; '.join(f'{ac} ({rule} {what}: {test})' for ac, test, rule, what in lacking[:5])
     return [f'Testes da {identifier}: {len(lacking)} lacuna(s) na evidência das ACs — {listed}. Escreva o teste que cita a AC e falha pelo motivo certo antes do código dela; o approved recusa a spec assim.']
 
 

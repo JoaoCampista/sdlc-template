@@ -8,7 +8,7 @@ status: in_review
 owners: [maintainers]
 last_updated: 2026-12-04
 status_history:
-  - { version: 1.2.0, status: in_review, date: 2026-12-04, note: "regra computável nova na §7 (o teste de cada AC é evidência conferida), pedida pelo mantenedor em 2026-12-04: \"ele ta validando corretamente criterios de aceite, testes, ?\" e, diante das lacunas mostradas, \"faz esses ajustes\"; bump minor; stack segue pendente" }
+  - { version: 1.2.0, status: in_review, date: 2026-12-04, note: "regra computável nova na §7 (o teste de cada AC é evidência conferida), pedida pelo mantenedor em 2026-12-04: \"ele ta validando corretamente criterios de aceite, testes, ?\" e, diante das lacunas mostradas, \"faz esses ajustes\"; bump minor; aguarda a aprovação humana explícita da §9 na revisão do PR; stack segue pendente" }
   - { version: 1.1.0, status: in_review, date: 2026-10-26, note: "evolução do template solicitada pelo mantenedor; contratos de tooling, design e evidência; stack segue pendente" }
   - { version: 1.0.0, status: approved, date: 2026-09-05, note: "adoção do método SDD (ADR-001); stack a definir no bootstrap" }
 ---
