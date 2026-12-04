@@ -431,6 +431,7 @@ class Team(RepoCase):
         (self.root / '.sdd/active-spec').write_text('F-MISSING-V1')
         self.assertIn('não conferido', prompt())  # an active spec that cannot be read is said, never dropped
         # At the end of the turn what could not be checked blocks, also in the mode that only warns.
+        self.spec.write_text(feature()); example.write_text(EVIDENCE)
         self.reindex()  # no drift left: the only thing to say is the spec that could not be read
         self.assertIn('TESTES DA SPEC ATIVA NÃO CONFERIDOS', self.stop('stop-check.sh')[0])
 
